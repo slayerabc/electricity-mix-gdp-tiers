@@ -426,3 +426,177 @@ class BoLamSachWorldBank:
             .reset_index(drop=True)
         )
         return ket_qua
+
+    def _gan_nhom_mot_nam(self, cot_gdp: pd.Series, nam: int) -> pd.Series:
+        """Phan tang quartile cho mot nam cu the, xu ly an toan khi trung hoac it dong."""
+        so_dong = len(cot_gdp)
+        if so_dong < 4:
+            NHAT_KY.warning(
+                "Nam %d chi co %d quoc gia (< 4), dung phan vi xep hang de gan nhom.",
+                nam,
+                so_dong,
+            )
+            phan_vi = cot_gdp.rank(method="first", pct=True)
+            nhom = pd.cut(
+                phan_vi,
+                bins=[0.0, 0.25, 0.5, 0.75, 1.0],
+                labels=self._nhan_nhom_gdp,
+                include_lowest=True,
+            )
+            return nhom.astype(str)
+
+        try:
+            nhom = pd.qcut(cot_gdp, q=4, labels=self._nhan_nhom_gdp)
+        except ValueError:
+            xep_hang = cot_gdp.rank(method="first")
+            nhom = pd.qcut(xep_hang, q=4, labels=self._nhan_nhom_gdp)
+        return nhom.astype(str)
+
+    def phan_tang_gdp_theo_nam(self, df_chuan: pd.DataFrame) -> pd.DataFrame:
+        """Phan nhom quoc gia theo GDP PPP bang phuong phap quartile rieng tung nam.
+
+        Tham so:
+            df_chuan: Bang World Bank da chuan hoa (co 4 cot chuan truoc phan tang).
+
+        Tra ve:
+            Bang moi gom du 5 cot chuan: country, iso3, year,
+            gdp_per_capita_ppp_2021, gdp_tier.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao bi rong.
+            LoiThieuCot: Khi bang thieu cot can thiet de phan tang.
+        """
+        if df_chuan.empty:
+            raise LoiDuLieuRong("Bang du lieu World Bank rong, khong the phan tang.")
+
+        cot_thieu = [
+            c for c in COT_CHUAN_TRUOC_PHAN_TANG if c not in df_chuan.columns
+        ]
+        if cot_thieu:
+            raise LoiThieuCot(
+                f"Bang thieu cot de phan tang GDP: {', '.join(cot_thieu)}."
+            )
+
+        # Sap xep co dinh theo (year, gdp, iso3) de ket qua rank/qcut luon tai lap
+        bang = (
+            df_chuan[COT_CHUAN_TRUOC_PHAN_TANG]
+            .copy()
+            .sort_values(["year", "gdp_per_capita_ppp_2021", "iso3"])
+            .reset_index(drop=True)
+        )
+
+        cac_nhom_nam: list[pd.Series] = []
+        for nam, nhom_df in bang.groupby("year", sort=True):
+            cac_nhom_nam.append(
+                self._gan_nhom_mot_nam(
+                    cot_gdp=nhom_df["gdp_per_capita_ppp_2021"],
+                    nam=int(nam),
+                )
+            )
+
+        bang["gdp_tier"] = pd.concat(cac_nhom_nam).reindex(bang.index)
+        ket_qua = (
+            bang[COT_DAU_RA_CHUAN]
+            .sort_values(["year", "iso3"])
+            .reset_index(drop=True)
+        )
+        return ket_qua
+
+    def lam_sach(
+        self,
+        df: pd.DataFrame,
+        gioi_han_nam: bool = True,
+    ) -> pd.DataFrame:
+        """Lam sach va phan tang quartile GDP World Bank (khong sua df, khong ghi tep).
+
+        Tham so:
+            df: Bang du lieu World Bank tho doc tu API hoac bo dem.
+            gioi_han_nam: Neu True se gioi han nam trong [nam_bat_dau, nam_ket_thuc].
+
+        Tra ve:
+            Bang sach voi 5 cot: country, iso3, year,
+            gdp_per_capita_ppp_2021, gdp_tier.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong hoac het du lieu sau loc.
+            LoiThieuCot: Khi thieu cot bat buoc.
+            LoiDinhDangDuLieu: Khi cot date hoac value toan gia tri thieu/sai kieu.
+        """
+        df_chuan = self.chuan_hoa_du_lieu(df=df, gioi_han_nam=gioi_han_nam)
+        ket_qua = self.phan_tang_gdp_theo_nam(df_chuan=df_chuan)
+        self._thong_ke_chi_tiet["so_nam_phan_tang"] = int(ket_qua["year"].nunique())
+
+        NHAT_KY.info(
+            "Lam sach va phan tang World Bank xong: %d dong, %d nam (%d-%d).",
+            len(ket_qua),
+            self._thong_ke_chi_tiet["so_nam_phan_tang"],
+            int(ket_qua["year"].min()),
+            int(ket_qua["year"].max()),
+        )
+        return ket_qua
+
+    def luu_du_lieu(
+        self,
+        df_sach: pd.DataFrame,
+        duong_dan_ra: str | Path | None = None,
+    ) -> Path:
+        """Luu bang World Bank sach va da phan tang ra CSV trong data/interim/.
+
+        Tham so:
+            df_sach: Bang du lieu World Bank da lam sach va phan tang.
+            duong_dan_ra: Duong dan tep dich; neu None se luu world_bank_clean.csv.
+
+        Tra ve:
+            Doi tuong Path tro toi tep CSV vua luu.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang du lieu can luu bi rong.
+            LoiThieuCot: Khi bang thieu cot chuan dau ra.
+        """
+        if df_sach.empty:
+            raise LoiDuLieuRong("Khong the luu bang World Bank sach bi rong.")
+        cot_thieu = [c for c in COT_DAU_RA_CHUAN if c not in df_sach.columns]
+        if cot_thieu:
+            raise LoiThieuCot(
+                f"Bang dau ra thieu cac cot chuan: {', '.join(cot_thieu)}."
+            )
+
+        dich = (
+            self._thu_muc_interim / "world_bank_clean.csv"
+            if duong_dan_ra is None
+            else Path(duong_dan_ra)
+        )
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        df_sach.to_csv(dich, index=False, encoding="utf-8")
+        NHAT_KY.info(
+            "Da luu du lieu World Bank sach tai '%s' (%d dong).",
+            dich,
+            len(df_sach),
+        )
+        return dich
+
+
+def lam_sach_world_bank(
+    df: pd.DataFrame,
+    cau_hinh: QuanLyCauHinh | dict[str, Any] | None = None,
+) -> pd.DataFrame:
+    """Ham vo mong lam sach va phan tang du lieu GDP World Bank theo cau hinh YAML.
+
+    Tham so:
+        df: Bang du lieu World Bank tho.
+        cau_hinh: Doi tuong QuanLyCauHinh hoac dict; neu None se doc cau_hinh.yaml.
+
+    Tra ve:
+        Bang du lieu World Bank sach gom 5 cot chuan (bao gom gdp_tier).
+
+    Ngoai le:
+        LoiDuLieuRong: Khi bang rong hoac khong con du lieu sau loc.
+        LoiThieuCot: Khi thieu cot bat buoc.
+        LoiDinhDangDuLieu: Khi du lieu hoac cau hinh sai dinh dang.
+    """
+    bo_lam_sach = (
+        BoLamSachWorldBank.tu_tep_cau_hinh()
+        if cau_hinh is None
+        else BoLamSachWorldBank(cau_hinh)
+    )
+    return bo_lam_sach.lam_sach(df)
