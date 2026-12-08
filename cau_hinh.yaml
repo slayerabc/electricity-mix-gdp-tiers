@@ -86,33 +86,18 @@ phan_tich:
     phuong_phap: "quartile"
     nhan: ["Q1_thap", "Q2_trung_binh_thap", "Q3_trung_binh_cao", "Q4_cao"]
   mua:
-    bac:
-      "12": "Dong"
-      "1": "Dong"
-      "2": "Dong"
-      "3": "Xuan"
-      "4": "Xuan"
-      "5": "Xuan"
-      "6": "Ha"
-      "7": "Ha"
-      "8": "Ha"
-      "9": "Thu"
-      "10": "Thu"
-      "11": "Thu"
-    nam:
-      "12": "Ha"
-      "1": "Ha"
-      "2": "Ha"
-      "3": "Thu"
-      "4": "Thu"
-      "5": "Thu"
-      "6": "Dong"
-      "7": "Dong"
-      "8": "Dong"
-      "9": "Xuan"
-      "10": "Xuan"
-      "11": "Xuan"
-
+      "12": "Winter"
+      "1": "Winter"
+      "2": "Winter"
+      "3": "Spring"
+      "4": "Spring"
+      "5": "Spring"
+      "6": "Summer"
+      "7": "Summer"
+      "8": "Summer"
+      "9": "Autumn"
+      "10": "Autumn"
+      "11": "Autumn"
 bieu_do:
   dpi: 150
 
