@@ -13,8 +13,8 @@ from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot
 
 NHAT_KY = logging.getLogger(__name__)
 
-COT_DAU_RA_CHUAN = ["country", "iso3", "year", "source", "generation_twh"]
-COT_BAT_BUOC_MAC_DINH = [
+COT_DAU_RA_CHUAN_EMBER_NAM = ["country", "iso3", "year", "source", "generation_twh"]
+COT_BAT_BUOC_MAC_DINH_EMBER_NAM = [
     "Area",
     "ISO 3 code",
     "Year",
@@ -101,7 +101,7 @@ class BoLamSachEmberNam:
         self._chuan_hoa_nguon = {
             str(k).strip().lower(): str(v).strip() for k, v in bang_nguon.items()
         }
-        cot_yaml = du_lieu.get("cot", {}).get("ember_nam_goc", COT_BAT_BUOC_MAC_DINH)
+        cot_yaml = du_lieu.get("cot", {}).get("ember_nam_goc", COT_BAT_BUOC_MAC_DINH_EMBER_NAM)
         self._cot_bat_buoc = [str(c) for c in cot_yaml]
         self._area_type_giu = str(
             du_lieu.get("doc_du_lieu", {}).get(
@@ -340,7 +340,7 @@ class BoLamSachEmberNam:
             .reset_index(drop=True)
         )
         ket_qua["generation_twh"] = ket_qua["generation_twh"].round(6)
-        return ket_qua[COT_DAU_RA_CHUAN]
+        return ket_qua[COT_DAU_RA_CHUAN_EMBER_NAM]
 
     def kiem_tra_nhat_quan(
         self,
@@ -470,7 +470,7 @@ class BoLamSachEmberNam:
         """
         if df_sach.empty:
             raise LoiDuLieuRong("Khong the luu bang Ember Yearly sach bi rong.")
-        cot_thieu = [c for c in COT_DAU_RA_CHUAN if c not in df_sach.columns]
+        cot_thieu = [c for c in COT_DAU_RA_CHUAN_EMBER_NAM if c not in df_sach.columns]
         if cot_thieu:
             raise LoiThieuCot(
                 f"Bang dau ra thieu cac cot chuan: {', '.join(cot_thieu)}."
