@@ -86,7 +86,6 @@ phan_tich:
     phuong_phap: "quartile"
     nhan: ["Q1_thap", "Q2_trung_binh_thap", "Q3_trung_binh_cao", "Q4_cao"]
   mua:
-    bac:
       "12": "Winter"
       "1": "Winter"
       "2": "Winter"
@@ -99,20 +98,6 @@ phan_tich:
       "9": "Autumn"
       "10": "Autumn"
       "11": "Autumn"
-    nam:
-      "12": "Summer"
-      "1": "Summer"
-      "2": "Summer"
-      "3": "Autumn"
-      "4": "Autumn"
-      "5": "Autumn"
-      "6": "Winter"
-      "7": "Winter"
-      "8": "Winter"
-      "9": "Spring"
-      "10": "Spring"
-      "11": "Spring"
-
 bieu_do:
   dpi: 150
 
