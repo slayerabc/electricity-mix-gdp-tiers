@@ -1,4 +1,3 @@
-
 duong_dan:
   raw: "data/raw"
   external: "data/external"
@@ -58,6 +57,15 @@ cot:
     - "Country Code"
     - "Indicator Name"
     - "Indicator Code"
+  ember_thang_dau_ra:
+    - "country"
+    - "iso3"
+    - "date"
+    - "year"
+    - "month"
+    - "season"
+    - "source"
+    - "generation_twh"
 
 phan_tich:
   nam_bat_dau: 2000
@@ -86,18 +94,19 @@ phan_tich:
     phuong_phap: "quartile"
     nhan: ["Q1_thap", "Q2_trung_binh_thap", "Q3_trung_binh_cao", "Q4_cao"]
   mua:
-      "12": "Winter"
-      "1": "Winter"
-      "2": "Winter"
-      "3": "Spring"
-      "4": "Spring"
-      "5": "Spring"
-      "6": "Summer"
-      "7": "Summer"
-      "8": "Summer"
-      "9": "Autumn"
-      "10": "Autumn"
-      "11": "Autumn"
+    "12": "Winter"
+    "1": "Winter"
+    "2": "Winter"
+    "3": "Spring"
+    "4": "Spring"
+    "5": "Spring"
+    "6": "Summer"
+    "7": "Summer"
+    "8": "Summer"
+    "9": "Autumn"
+    "10": "Autumn"
+    "11": "Autumn"
+
 bieu_do:
   dpi: 150
 
