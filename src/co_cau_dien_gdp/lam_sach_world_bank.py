@@ -264,25 +264,12 @@ class BoLamSachWorldBank:
         nguong_tren = q3 + 1.5 * iqr
         return int(((cot_gdp < nguong_duoi) | (cot_gdp > nguong_tren)).sum())
 
-    def chuan_hoa_du_lieu(
+    def _chuan_hoa_cot_va_kieu(
         self,
         df: pd.DataFrame,
-        gioi_han_nam: bool = True,
+        tk: dict[str, int],
     ) -> pd.DataFrame:
-        """Chuan hoa cot, ISO3, kieu du lieu, khu trung va loc giai doan 2000-2025.
-
-        Tham so:
-            df: Bang du lieu World Bank tho doc tu bo nap API/bo dem.
-            gioi_han_nam: Neu True se gioi han nam trong [nam_bat_dau, nam_ket_thuc].
-
-        Tra ve:
-            Bang du lieu sach gom 4 cot: country, iso3, year, gdp_per_capita_ppp_2021.
-
-        Ngoai le:
-            LoiDuLieuRong: Khi bang dau vao rong hoac khong con ban ghi sau loc.
-            LoiThieuCot: Khi thieu mot hoac nhieu cot bat buoc.
-            LoiDinhDangDuLieu: Khi cot date hoac value toan gia tri thieu/sai kieu.
-        """
+        """Kiem tra cot, cat khoang trang, chuan hoa ISO3 va ep kieu nam/GDP."""
         if df.empty:
             raise LoiDuLieuRong("Bang du lieu World Bank dau vao bi rong.")
 
@@ -291,8 +278,6 @@ class BoLamSachWorldBank:
             raise LoiThieuCot(
                 f"Bang World Bank thieu cac cot bat buoc: {', '.join(cot_thieu)}."
             )
-
-        tk: dict[str, int] = {"so_dong_vao": int(len(df))}
 
         iso_goc_chuoi = _lam_sach_chuoi(df["countryiso3code"])
         iso_chuan = _chuan_hoa_iso3(df["countryiso3code"])
@@ -318,12 +303,10 @@ class BoLamSachWorldBank:
         gdp_goc = _lam_sach_chuoi(df["value"])
         gdp_so = pd.to_numeric(gdp_goc, errors="coerce")
 
-        iso_sai_dinh_dang = iso_goc_chuoi.notna() & iso_chuan.isna()
-        nam_sai_kieu = nam_goc.notna() & year_so.isna()
-        gdp_sai_kieu = gdp_goc.notna() & gdp_so.isna()
-        tk["kieu_sai"] = int(
-            iso_sai_dinh_dang.sum() + nam_sai_kieu.sum() + gdp_sai_kieu.sum()
-        )
+        iso_sai = iso_goc_chuoi.notna() & iso_chuan.isna()
+        nam_sai = nam_goc.notna() & year_so.isna()
+        gdp_sai = gdp_goc.notna() & gdp_so.isna()
+        tk["kieu_sai"] = int(iso_sai.sum() + nam_sai.sum() + gdp_sai.sum())
 
         if year_so.isna().all():
             raise LoiDinhDangDuLieu("Cot 'date' khong co gia tri nam hop le nao.")
@@ -332,7 +315,7 @@ class BoLamSachWorldBank:
                 "Cot 'value' toan gia tri thieu hoac sai kieu so."
             )
 
-        bang = pd.DataFrame(
+        return pd.DataFrame(
             {
                 "country": ten_chuan,
                 "iso3": iso_chuan,
@@ -342,40 +325,36 @@ class BoLamSachWorldBank:
             }
         )
 
-        # Loc dung chi so GDP PPP neu bang co lan chi so khac
+    def _loc_va_khu_trung(
+        self,
+        bang: pd.DataFrame,
+        gioi_han_nam: bool,
+        tk: dict[str, int],
+    ) -> pd.DataFrame:
+        """Loc chi so, bo dong thieu/GDP <= 0, khu trung khoa va loc khoang nam."""
         dung_chi_so = bang["indicator_id"] == self._chi_so
         tk["so_dong_sai_chi_so_loai"] = int((~dung_chi_so).sum())
         bang = bang[dung_chi_so].copy()
 
-        # Thong ke chi tiet thieu ISO3 va thieu GDP truoc khi loai
         tk["so_dong_iso3_thieu_hoac_sai"] = int(bang["iso3"].isna().sum())
         tk["so_dong_gdp_thieu"] = int(bang["gdp_per_capita_ppp_2021"].isna().sum())
 
-        cot_kiem = [
-            "country",
-            "iso3",
-            "indicator_id",
-            "year",
-            "gdp_per_capita_ppp_2021",
-        ]
-        thieu = bang[cot_kiem].isna().any(axis=1)
+        thieu = bang.isna().any(axis=1)
         tk["gia_tri_thieu"] = int(thieu.sum())
         bang = bang[~thieu].copy()
 
         bang["year"] = bang["year"].astype(int)
         bang["gdp_per_capita_ppp_2021"] = bang["gdp_per_capita_ppp_2021"].astype(float)
 
-        # Kiem tra GDP am hoac bang 0 (bat thuong khong hop le ve mat kinh te)
-        la_gdp_am_hoac_khong = bang["gdp_per_capita_ppp_2021"] <= 0
-        tk["so_dong_gdp_am_hoac_khong"] = int(la_gdp_am_hoac_khong.sum())
+        la_gdp_am_khong = bang["gdp_per_capita_ppp_2021"] <= 0
+        tk["so_dong_gdp_am_hoac_khong"] = int(la_gdp_am_khong.sum())
         if tk["so_dong_gdp_am_hoac_khong"] > 0:
             NHAT_KY.warning(
                 "Loai %d dong GDP am hoac bang 0.",
                 tk["so_dong_gdp_am_hoac_khong"],
             )
-        bang = bang[~la_gdp_am_hoac_khong].copy()
+        bang = bang[~la_gdp_am_khong].copy()
 
-        # Kiem tra trung lap theo khoa (iso3, indicator_id, year)
         trung = bang.duplicated(
             subset=["iso3", "indicator_id", "year"], keep="first"
         )
@@ -387,7 +366,6 @@ class BoLamSachWorldBank:
             )
         bang = bang[~trung].copy()
 
-        # Gioi han trong giai doan nam cau hinh (2000-2025)
         if gioi_han_nam:
             trong_nam = (bang["year"] >= self._nam_dau) & (
                 bang["year"] <= self._nam_cuoi
@@ -396,13 +374,36 @@ class BoLamSachWorldBank:
             bang = bang[trong_nam].copy()
         else:
             tk["so_dong_ngoai_khoang_nam"] = 0
+        return bang
+
+    def chuan_hoa_du_lieu(
+        self,
+        df: pd.DataFrame,
+        gioi_han_nam: bool = True,
+    ) -> pd.DataFrame:
+        """Chuan hoa cot, ISO3, kieu du lieu, khu trung va loc giai doan 2000-2025.
+
+        Tham so:
+            df: Bang du lieu World Bank tho doc tu bo nap API/bo dem.
+            gioi_han_nam: Neu True se gioi han nam trong [nam_bat_dau, nam_ket_thuc].
+
+        Tra ve:
+            Bang du lieu sach gom 4 cot: country, iso3, year, gdp_per_capita_ppp_2021.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong hoac khong con ban ghi sau loc.
+            LoiThieuCot: Khi thieu mot hoac nhieu cot bat buoc.
+            LoiDinhDangDuLieu: Khi cot date hoac value toan gia tri thieu/sai kieu.
+        """
+        tk: dict[str, int] = {"so_dong_vao": int(len(df))}
+        bang = self._chuan_hoa_cot_va_kieu(df=df, tk=tk)
+        bang = self._loc_va_khu_trung(bang=bang, gioi_han_nam=gioi_han_nam, tk=tk)
 
         if bang.empty:
             raise LoiDuLieuRong(
                 "Khong con ban ghi World Bank hop le nao sau khi lam sach."
             )
 
-        # Thong ke ngoai lai IQR (chi ghi nhan, khong xoa cac nuoc GDP cao thuc te)
         tk["so_dong_gdp_ngoai_lai_iqr"] = self._dem_ngoai_lai_iqr(
             bang["gdp_per_capita_ppp_2021"]
         )
@@ -420,12 +421,11 @@ class BoLamSachWorldBank:
             tk["so_dong_gdp_ngoai_lai_iqr"],
         )
 
-        ket_qua = (
+        return (
             bang[COT_CHUAN_TRUOC_PHAN_TANG]
             .sort_values(["year", "iso3"])
             .reset_index(drop=True)
         )
-        return ket_qua
 
     def _gan_nhom_mot_nam(self, cot_gdp: pd.Series, nam: int) -> pd.Series:
         """Phan tang quartile cho mot nam cu the, xu ly an toan khi trung hoac it dong."""
