@@ -38,7 +38,7 @@ def test_gop_gio_tren_bo_va_ngoai_khoi_va_gan_mua(cau_hinh_mau: dict) -> None:
     assert len(ket_qua) == 1
     assert ket_qua.loc[0, "iso3"] == "BEL"
     assert ket_qua.loc[0, "source"] == "wind"
-    assert ket_qua.loc[0, "season"] == "Ha"
+    assert ket_qua.loc[0, "season"] == "Summer"
     assert ket_qua.loc[0, "generation_twh"] == pytest.approx(0.5)
 
 def test_loi_thieu_cot_va_du_lieu_rong(cau_hinh_mau: dict) -> None:
