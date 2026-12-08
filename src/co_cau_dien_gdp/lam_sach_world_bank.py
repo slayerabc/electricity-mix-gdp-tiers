@@ -19,14 +19,14 @@ COT_CHUAN_TRUOC_PHAN_TANG = [
     "year",
     "gdp_per_capita_ppp_2021",
 ]
-COT_DAU_RA_CHUAN = [
+COT_DAU_RA_CHUAN_WB = [
     "country",
     "iso3",
     "year",
     "gdp_per_capita_ppp_2021",
     "gdp_tier",
 ]
-COT_BAT_BUOC_MAC_DINH = [
+COT_BAT_BUOC_MAC_DINH_WB = [
     "countryiso3code",
     "country_name",
     "indicator_id",
@@ -109,7 +109,7 @@ class BoLamSachWorldBank:
             wb_cfg = {}
 
         self._chi_so = str(wb_cfg.get("chi_so", "NY.GDP.PCAP.PP.KD")).strip()
-        cot_yaml = wb_cfg.get("cot_bat_buoc", COT_BAT_BUOC_MAC_DINH)
+        cot_yaml = wb_cfg.get("cot_bat_buoc", COT_BAT_BUOC_MAC_DINH_WB)
         self._cot_bat_buoc = [str(c) for c in cot_yaml]
 
         phan_tich = du_lieu.get("phan_tich", {})
@@ -496,7 +496,7 @@ class BoLamSachWorldBank:
 
         bang["gdp_tier"] = pd.concat(cac_nhom_nam).reindex(bang.index)
         ket_qua = (
-            bang[COT_DAU_RA_CHUAN]
+            bang[COT_DAU_RA_CHUAN_WB]
             .sort_values(["year", "iso3"])
             .reset_index(drop=True)
         )
@@ -555,7 +555,7 @@ class BoLamSachWorldBank:
         """
         if df_sach.empty:
             raise LoiDuLieuRong("Khong the luu bang World Bank sach bi rong.")
-        cot_thieu = [c for c in COT_DAU_RA_CHUAN if c not in df_sach.columns]
+        cot_thieu = [c for c in COT_DAU_RA_CHUAN_WB if c not in df_sach.columns]
         if cot_thieu:
             raise LoiThieuCot(
                 f"Bang dau ra thieu cac cot chuan: {', '.join(cot_thieu)}."
