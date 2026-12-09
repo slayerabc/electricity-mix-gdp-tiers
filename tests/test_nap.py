@@ -17,7 +17,7 @@ THU_MUC_SRC = THU_MUC_GOC / "src"
 if str(THU_MUC_SRC) not in sys.path:
     sys.path.insert(0, str(THU_MUC_SRC))
 
-from co_cau_dien_gdp import nap_du_lieu  # noqa: E402
+from co_cau_dien_gdp.nap import nap_du_lieu  # noqa: E402
 from co_cau_dien_gdp.lop_co_so import (  # noqa: E402
     LoiDinhDangDuLieu,
     LoiDuLieuRong,
