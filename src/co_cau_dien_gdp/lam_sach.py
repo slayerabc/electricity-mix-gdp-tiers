@@ -56,7 +56,7 @@ NHAN_NHOM_GDP_MAC_DINH = [
     "Q4_cao",
 ]
 
--------------------------------------------------------------------
+#-------------------------------------------------------------------
 """Lam sach va chuan hoa du lieu Ember Yearly theo cau hinh YAML."""
 
 
@@ -541,7 +541,7 @@ def lam_sach_ember_nam(
     )
     return bo_lam_sach.lam_sach(df)
 
--------------------------------------------------------------------
+#-------------------------------------------------------------------
 """Lam sach va chuan hoa du lieu Ember Monthly theo cau hinh YAML."""
 
 
@@ -1105,7 +1105,7 @@ def chay_lam_sach_ember_thang(
     df_sach = bo_lam_sach.lam_sach(df_tho)
     return bo_lam_sach.luu_du_lieu(df_sach)
 
--------------------------------------------------------------------
+#-------------------------------------------------------------------
 """Lam sach, chuan hoa va phan tang du lieu GDP PPP World Bank theo cau hinh YAML."""
 
 
