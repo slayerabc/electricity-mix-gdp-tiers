@@ -17,8 +17,8 @@ from .lop_co_so import (
 )
 
 NHAT_KY = logging.getLogger(__name__)
-DUONG_DAN_CAU_HINH_MAC_DINH = Path("cau_hinh.yaml")
-
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DUONG_DAN_CAU_HINH_MAC_DINH = PROJECT_ROOT/"cau_hinh.yaml"
 
 def tai_cau_hinh(
     duong_dan: str | Path = DUONG_DAN_CAU_HINH_MAC_DINH,
