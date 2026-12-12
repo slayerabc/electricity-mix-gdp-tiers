@@ -1,7 +1,8 @@
-"""Bo kiem thu tong hop cho cac module lam sach du lieu Ember Nam, Ember Thang va World Bank."""
+"""Bo kiem thu tong hop cho mo-dun lam_sach (Ember Nam, Ember Thang, World Bank)."""
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import sys
 from pathlib import Path
@@ -15,46 +16,285 @@ THU_MUC_SRC = THU_MUC_GOC / "src"
 if str(THU_MUC_SRC) not in sys.path:
     sys.path.insert(0, str(THU_MUC_SRC))
 
-from co_cau_dien_gdp.cau_hinh import QuanLyCauHinh  # noqa: E402
-from co_cau_dien_gdp.lam_sach_ember_nam import (  # noqa: E402
+from co_cau_dien_gdp.cau_hinh import QuanLyCauHinh
+from co_cau_dien_gdp.lam_sach import (
     BoLamSachEmberNam,
-    lam_sach_ember_nam,
-)
-from co_cau_dien_gdp.lam_sach_ember_thang import (  # noqa: E402
     BoLamSachEmberThang,
-    chay_lam_sach_ember_thang,
-    chuan_hoa_cot_va_kieu,
-    chuan_hoa_nguon_va_gop,
-    kiem_tra_bat_thuong_san_luong,
-    kiem_tra_cot_ember_thang,
-    lam_sach_ember_thang,
-    loc_quoc_gia_va_nguon_thanh_phan,
-    trich_xuat_thoi_gian_va_mua,
-)
-from co_cau_dien_gdp.lam_sach_world_bank import (  # noqa: E402
     BoLamSachWorldBank,
+    chay_lam_sach_ember_thang,
+    lam_sach,
+    lam_sach_ember_nam,
+    lam_sach_ember_thang,
     lam_sach_world_bank,
+    thong_ke_lam_sach,
 )
-from co_cau_dien_gdp.lop_co_so import (  # noqa: E402
+from co_cau_dien_gdp.lop_co_so import (
+    BoLamSachCoSo,
     LoiDinhDangDuLieu,
     LoiDuLieuRong,
     LoiThieuCot,
 )
 
 TEP_CAU_HINH = THU_MUC_GOC / "cau_hinh.yaml"
-TEP_YEARLY_MAU = Path(__file__).resolve().parent / "du_lieu_mau" / "ember_yearly_mau.csv"
 THU_MUC_MAU = Path(__file__).resolve().parent / "du_lieu_mau"
+TEP_YEARLY_MAU = THU_MUC_MAU / "ember_yearly_mau.csv"
 TEP_MONTHLY_MAU = THU_MUC_MAU / "ember_monthly_mau.csv"
-TEP_WB_MAU = Path(__file__).resolve().parent / "du_lieu_mau" / "wb_gdp_bo_dem_mau.csv"
+TEP_WB_MAU = THU_MUC_MAU / "wb_gdp_bo_dem_mau.csv"
+GIOI_HAN_KICH_THUOC_MAU_BYTES = 100 * 1024
 
 
 def _tao_bang_ember_mau(cac_dong: list[dict[str, object]]) -> pd.DataFrame:
-    """Tao nhanh DataFrame dung du 7 cot goc Ember Yearly cho kiem thu."""
+    """Tao nhanh DataFrame dung du 7 cot goc Ember cho kiem thu."""
     return pd.DataFrame(cac_dong)
 
 
-def test_lam_sach_ember_nam_du_lieu_mau_hop_le() -> None:
-    """Lam sach thanh cong tep mau Ember Yearly, giu dung 5 cot va khong sua df goc."""
+def _tao_bang_wb_mau(cac_dong: list[dict[str, object]]) -> pd.DataFrame:
+    """Tao nhanh DataFrame dung 5 cot bat buoc cua World Bank cho kiem thu."""
+    return pd.DataFrame(cac_dong)
+
+
+@pytest.fixture
+def cau_hinh_mau() -> dict:
+    """Doc ban sao cau hinh chuan tu cau_hinh.yaml."""
+    return copy.deepcopy(QuanLyCauHinh(TEP_CAU_HINH).du_lieu)
+
+
+@pytest.fixture
+def bang_ember_thang_mau() -> pd.DataFrame:
+    """Tao DataFrame Ember Monthly tong hop da dang tinh huong kiem thu."""
+    return pd.DataFrame(
+        [
+            {
+                "Area": "  Belgium  ",
+                "ISO 3 code": "bel",
+                "Date": "2020-07-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Onshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": "0.30",
+            },
+            {
+                "Area": "Belgium",
+                "ISO 3 code": "BEL",
+                "Date": "2020-07-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Offshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": 0.20,
+            },
+            {
+                "Area": "Belgium",
+                "ISO 3 code": "BEL",
+                "Date": "2020-07-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Offshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": 0.20,
+            },
+            {
+                "Area": "Germany",
+                "ISO 3 code": "DEU",
+                "Date": "2021-01-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Hard coal",
+                "Is aggregated source": True,
+                "Generation (TWh)": 12.5,
+            },
+            {
+                "Area": "Germany",
+                "ISO 3 code": "DEU",
+                "Date": "2021-01-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Total generation",
+                "Is aggregated source": True,
+                "Generation (TWh)": 12.5,
+            },
+            {
+                "Area": "Europe",
+                "ISO 3 code": "EUR",
+                "Date": "2021-01-01",
+                "Area type": "Region",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": 100.0,
+            },
+            {
+                "Area": "Austria",
+                "ISO 3 code": "AUT",
+                "Date": "2022-04-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Net imports",
+                "Is aggregated source": False,
+                "Generation (TWh)": -1.25,
+            },
+            {
+                "Area": "Austria",
+                "ISO 3 code": "AUT",
+                "Date": "2022-04-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": -0.4,
+            },
+            {
+                "Area": "Vietnam",
+                "ISO 3 code": "VNM",
+                "Date": "2008-10-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Hydro",
+                "Is aggregated source": False,
+                "Generation (TWh)": 2.1,
+            },
+            {
+                "Area": "UnknownLand",
+                "ISO 3 code": None,
+                "Date": "2022-05-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": 5.0,
+            },
+        ]
+    )
+
+
+# -------------------------------------------------------------------
+# Phan 1: Kiem thu ke thua BoLamSachCoSo va 2 ham cong khai (Muc 5.2)
+# -------------------------------------------------------------------
+
+
+def test_ke_thua_bo_lam_sach_co_so(cau_hinh_mau: dict) -> None:
+    """Ca ba lop lam sach deu ke thua lop truu tuong BoLamSachCoSo."""
+    assert issubclass(BoLamSachEmberNam, BoLamSachCoSo)
+    assert issubclass(BoLamSachEmberThang, BoLamSachCoSo)
+    assert issubclass(BoLamSachWorldBank, BoLamSachCoSo)
+    with pytest.raises(TypeError):
+        BoLamSachCoSo(cau_hinh_mau)  # type: ignore[abstract]
+
+
+def test_lam_sach_tu_dong_nhan_dien_ba_nguon(
+    monkeypatch: pytest.MonkeyPatch,
+    bang_ember_thang_mau: pd.DataFrame,
+    cau_hinh_mau: dict,
+) -> None:
+    """Ham cong khai lam_sach(df) xu ly dung ca 3 nguon, bat bien va tai lap."""
+    monkeypatch.chdir(THU_MUC_GOC)
+
+    for tep_hoac_df, cot_ky_vong in (
+        (pd.read_csv(TEP_YEARLY_MAU), cau_hinh_mau["cot"]["ember_nam_dau_ra"]),
+        (bang_ember_thang_mau, cau_hinh_mau["cot"]["ember_thang_dau_ra"]),
+        (pd.read_csv(TEP_WB_MAU), cau_hinh_mau["cot"]["world_bank_dau_ra"]),
+    ):
+        ban_sao = tep_hoac_df.copy(deep=True)
+        kq_1 = lam_sach(tep_hoac_df)
+        kq_2 = lam_sach(tep_hoac_df)
+        pd.testing.assert_frame_equal(tep_hoac_df, ban_sao)
+        pd.testing.assert_frame_equal(kq_1, kq_2)
+        assert list(kq_1.columns) == cot_ky_vong
+
+
+def test_lam_sach_bang_rong(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ca bien 1 cho lam_sach: bang rong phat LoiDuLieuRong."""
+    monkeypatch.chdir(THU_MUC_GOC)
+    with pytest.raises(LoiDuLieuRong):
+        lam_sach(pd.DataFrame())
+
+
+def test_lam_sach_thieu_cot_bat_buoc(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ca bien 2 cho lam_sach: thieu cot bat buoc phat LoiThieuCot."""
+    monkeypatch.chdir(THU_MUC_GOC)
+    with pytest.raises(LoiThieuCot):
+        lam_sach(pd.DataFrame({"CotLa": [1, 2]}))
+
+
+def test_lam_sach_cot_toan_gia_tri_thieu(
+    monkeypatch: pytest.MonkeyPatch,
+    bang_ember_thang_mau: pd.DataFrame,
+) -> None:
+    """Ca bien 3 cho lam_sach: cot Date toan gia tri thieu phat LoiDinhDangDuLieu."""
+    monkeypatch.chdir(THU_MUC_GOC)
+    df_date_na = bang_ember_thang_mau.copy()
+    df_date_na["Date"] = pd.NA
+    with pytest.raises(LoiDinhDangDuLieu, match="Date"):
+        lam_sach(df_date_na)
+
+
+def test_thong_ke_lam_sach_bat_bien_tinh_tay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Kiem thu bat bien cho thong_ke_lam_sach(truoc, sau) tren tap nho tinh tay."""
+    monkeypatch.chdir(THU_MUC_GOC)
+    df_truoc = _tao_bang_ember_mau(
+        [
+            {
+                "Area": "Austria",
+                "ISO 3 code": "AUT",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Onshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": 1.0,
+            },
+            {
+                "Area": "Austria",
+                "ISO 3 code": "AUT",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Onshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": 1.0,
+            },
+            {
+                "Area": "France",
+                "ISO 3 code": "123",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": 3.0,
+            },
+            {
+                "Area": "Germany",
+                "ISO 3 code": None,
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Hydro",
+                "Is aggregated source": False,
+                "Generation (TWh)": 4.0,
+            },
+        ]
+    )
+    df_sau = lam_sach(df_truoc)
+    tk = thong_ke_lam_sach(df_truoc, df_sau)
+
+    assert tk == {
+        "gia_tri_thieu": 2,
+        "ban_ghi_trung": 1,
+        "kieu_sai": 1,
+        "danh_muc_chuan_hoa": 1,
+    }
+
+
+def test_thong_ke_lam_sach_bang_sau_rong(
+    monkeypatch: pytest.MonkeyPatch,
+    bang_ember_thang_mau: pd.DataFrame,
+) -> None:
+    """Ca bien cho thong_ke_lam_sach: bang sau rong phat LoiDuLieuRong."""
+    monkeypatch.chdir(THU_MUC_GOC)
+    with pytest.raises(LoiDuLieuRong):
+        thong_ke_lam_sach(bang_ember_thang_mau, pd.DataFrame())
+
+
+# -------------------------------------------------------------------
+# Phan 2: Kiem thu BoLamSachEmberNam va lam_sach_ember_nam
+# -------------------------------------------------------------------
+
+
+def test_lam_sach_ember_nam_du_lieu_mau_hop_le(cau_hinh_mau: dict) -> None:
+    """Lam sach tep mau Ember Yearly (< 100 KB), giu dung 5 cot va khong sua df goc."""
+    assert TEP_YEARLY_MAU.is_file()
+    assert TEP_YEARLY_MAU.stat().st_size < GIOI_HAN_KICH_THUOC_MAU_BYTES
+
     df_goc = pd.read_csv(TEP_YEARLY_MAU)
     ban_sao = df_goc.copy(deep=True)
     bo_lam_sach = BoLamSachEmberNam.tu_tep_cau_hinh(TEP_CAU_HINH)
@@ -64,13 +304,7 @@ def test_lam_sach_ember_nam_du_lieu_mau_hop_le() -> None:
 
     pd.testing.assert_frame_equal(df_goc, ban_sao)
     pd.testing.assert_frame_equal(df_sach_1, df_sach_2)
-    assert list(df_sach_1.columns) == [
-        "country",
-        "iso3",
-        "year",
-        "source",
-        "generation_twh",
-    ]
+    assert list(df_sach_1.columns) == cau_hinh_mau["cot"]["ember_nam_dau_ra"]
     assert "EU" not in set(df_sach_1["country"])
     assert {"AUT", "DEU", "TUR", "UKR"} == set(df_sach_1["iso3"])
     assert pd.api.types.is_integer_dtype(df_sach_1["year"])
@@ -224,14 +458,13 @@ def test_lam_sach_ember_nam_giu_net_imports_am_va_loai_phat_am() -> None:
 def test_lam_sach_ember_nam_bat_bien_thong_ke_tinh_tay() -> None:
     """Kiem thu bat bien: so sanh thong_ke() voi dap so tinh tay tren tap nho."""
     # Tap mau gom:
-    # - 1 dong khu vuc EU (bi loai khi loc quoc gia, khong tinh vao thieu bat buoc)
-    # - 1 dong thieu gia tri (ISO3='12' khong hop le) -> gia_tri_thieu = 1
-    # - 2 dong sai kieu (1 Year='abc', 1 Generation='loi') -> kieu_sai = 2,
-    #   va 2 dong nay sau khi coerce tro thanh NaN nen cung bi dem vao gia_tri_thieu -> +2
-    #   => tong gia_tri_thieu = 3, kieu_sai = 2
+    # - 1 dong khu vuc EU (bi loai khi loc quoc gia)
+    # - 1 dong ISO3='12' sai kieu (+1 kieu_sai) -> thanh NA -> gia_tri_thieu (+1)
+    # - 1 dong Year='abc' sai kieu (+1 kieu_sai) -> thanh NA -> gia_tri_thieu (+1)
+    # - 1 dong Generation='loi' sai kieu (+1 kieu_sai) -> thanh NA -> gia_tri_thieu (+1)
+    #   => kieu_sai = 3, gia_tri_thieu = 3
     # - 1 dong trung lap chinh xac (AUT, 2024, Solar) -> ban_ghi_trung = 1
-    # - 2 dong hop le duoc doi ten chuan hoa ('Solar'->'solar', 'Hydro'->'hydro')
-    #   => danh_muc_chuan_hoa = 2
+    # - 2 dong hop le doi ten ('Solar'->'solar', 'Hydro'->'hydro') -> danh_muc_chuan_hoa = 2
     df_tho = _tao_bang_ember_mau(
         [
             {
@@ -308,7 +541,7 @@ def test_lam_sach_ember_nam_bat_bien_thong_ke_tinh_tay() -> None:
     assert tk == {
         "gia_tri_thieu": 3,
         "ban_ghi_trung": 1,
-        "kieu_sai": 2,
+        "kieu_sai": 3,
         "danh_muc_chuan_hoa": 2,
     }
 
@@ -346,33 +579,52 @@ def test_lam_sach_ember_nam_doi_chieu_phat_hien_lech() -> None:
     assert doi_chieu.iloc[0]["chenh_lech_twh"] == pytest.approx(30.0)
 
 
-def test_lam_sach_ember_nam_ca_bien_bang_rong() -> None:
+def test_lam_sach_ember_nam_bang_rong() -> None:
     """Phat LoiDuLieuRong khi truyen vao DataFrame rong."""
     bo_lam_sach = BoLamSachEmberNam.tu_tep_cau_hinh(TEP_CAU_HINH)
-
     with pytest.raises(LoiDuLieuRong):
         bo_lam_sach.lam_sach(pd.DataFrame())
 
 
-def test_lam_sach_ember_nam_ca_bien_thieu_cot_bat_buoc() -> None:
+def test_lam_sach_ember_nam_thieu_cot_bat_buoc() -> None:
     """Phat LoiThieuCot khi DataFrame thieu cot bat buoc 'Generation (TWh)'."""
     df_thieu = pd.read_csv(TEP_YEARLY_MAU).drop(columns=["Generation (TWh)"])
     bo_lam_sach = BoLamSachEmberNam.tu_tep_cau_hinh(TEP_CAU_HINH)
-
     with pytest.raises(LoiThieuCot, match="Generation \\(TWh\\)"):
         bo_lam_sach.lam_sach(df_thieu)
 
 
-def test_lam_sach_ember_nam_ca_bien_cot_toan_gia_tri_thieu() -> None:
+def test_lam_sach_ember_nam_cot_toan_gia_tri_thieu() -> None:
     """Phat LoiDinhDangDuLieu khi cot Generation (TWh) toan gia tri thieu."""
     df_toan_thieu = pd.read_csv(TEP_YEARLY_MAU).head(5).copy()
     df_toan_thieu["Generation (TWh)"] = pd.NA
-
     with pytest.raises(LoiDinhDangDuLieu, match="Generation \\(TWh\\)"):
         lam_sach_ember_nam(df_toan_thieu, cau_hinh=QuanLyCauHinh(TEP_CAU_HINH))
 
 
-def test_lam_sach_ember_nam_luu_du_lieu_va_phuong_thuc_dac_biet(tmp_path: Path) -> None:
+def test_lam_sach_ember_nam_rong_sau_khi_loc() -> None:
+    """Phat LoiDuLieuRong khi moi dong bi loai do chi co dong Region."""
+    df_region = _tao_bang_ember_mau(
+        [
+            {
+                "Area": "EU",
+                "ISO 3 code": "EUR",
+                "Year": 2024,
+                "Area type": "Region",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": 100.0,
+            }
+        ]
+    )
+    with pytest.raises(LoiDuLieuRong):
+        lam_sach_ember_nam(df_region, cau_hinh=QuanLyCauHinh(TEP_CAU_HINH))
+
+
+def test_lam_sach_ember_nam_luu_du_lieu_va_phuong_thuc_dac_biet(
+    tmp_path: Path,
+    cau_hinh_mau: dict,
+) -> None:
     """Kiem tra luu_du_lieu ra CSV va cac phuong thuc __repr__, __eq__."""
     df_tho = pd.read_csv(TEP_YEARLY_MAU)
     bo_1 = BoLamSachEmberNam.tu_tep_cau_hinh(TEP_CAU_HINH)
@@ -380,6 +632,7 @@ def test_lam_sach_ember_nam_luu_du_lieu_va_phuong_thuc_dac_biet(tmp_path: Path) 
 
     assert bo_1 == bo_2
     assert "BoLamSachEmberNam" in repr(bo_1)
+    assert bo_1.encoding == cau_hinh_mau["tham_so"]["encoding"]
 
     df_sach = bo_1.lam_sach(df_tho)
     tep_dich = tmp_path / "ember_yearly_clean.csv"
@@ -388,165 +641,58 @@ def test_lam_sach_ember_nam_luu_du_lieu_va_phuong_thuc_dac_biet(tmp_path: Path) 
     assert duong_dan.is_file()
     df_doc_lai = pd.read_csv(duong_dan)
     assert len(df_doc_lai) == len(df_sach)
-    assert list(df_doc_lai.columns) == [
-        "country",
-        "iso3",
-        "year",
-        "source",
-        "generation_twh",
-    ]
+    assert list(df_doc_lai.columns) == cau_hinh_mau["cot"]["ember_nam_dau_ra"]
 
 
 # -------------------------------------------------------------------
+# Phan 3: Kiem thu BoLamSachEmberThang, lam_sach_ember_thang
+# -------------------------------------------------------------------
 
 
-@pytest.fixture
-def cau_hinh_mau() -> dict:
-    """Doc cau hinh chuan tu cau_hinh.yaml."""
-    return QuanLyCauHinh(THU_MUC_GOC / "cau_hinh.yaml").du_lieu
-
-
-@pytest.fixture
-def bang_ember_thang_mau() -> pd.DataFrame:
-    """Tao DataFrame Ember Monthly tong hop da dang tinh huong kiem thu."""
-    return pd.DataFrame(
-        [
-            {
-                "Area": "Belgium",
-                "ISO 3 code": "bel",
-                "Date": "2020-07-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Onshore wind",
-                "Is aggregated source": False,
-                "Generation (TWh)": 0.30,
-            },
-            {
-                "Area": "Belgium",
-                "ISO 3 code": "BEL",
-                "Date": "2020-07-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Offshore wind",
-                "Is aggregated source": False,
-                "Generation (TWh)": 0.20,
-            },
-            {
-                "Area": "Belgium",
-                "ISO 3 code": "BEL",
-                "Date": "2020-07-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Offshore wind",
-                "Is aggregated source": False,
-                "Generation (TWh)": 0.20,
-            },
-            {
-                "Area": "Germany",
-                "ISO 3 code": "DEU",
-                "Date": "2021-01-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Hard coal",
-                "Is aggregated source": True,
-                "Generation (TWh)": 12.5,
-            },
-            {
-                "Area": "Germany",
-                "ISO 3 code": "DEU",
-                "Date": "2021-01-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Total generation",
-                "Is aggregated source": True,
-                "Generation (TWh)": 50.0,
-            },
-            {
-                "Area": "Europe",
-                "ISO 3 code": "EUR",
-                "Date": "2021-01-01",
-                "Area type": "Region",
-                "Electricity source": "Solar",
-                "Is aggregated source": False,
-                "Generation (TWh)": 100.0,
-            },
-            {
-                "Area": "Austria",
-                "ISO 3 code": "AUT",
-                "Date": "2022-04-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Net imports",
-                "Is aggregated source": False,
-                "Generation (TWh)": -1.25,
-            },
-            {
-                "Area": "Austria",
-                "ISO 3 code": "AUT",
-                "Date": "2022-04-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Solar",
-                "Is aggregated source": False,
-                "Generation (TWh)": -0.4,
-            },
-            {
-                "Area": "Vietnam",
-                "ISO 3 code": "VNM",
-                "Date": "2008-10-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Hydro",
-                "Is aggregated source": False,
-                "Generation (TWh)": 2.1,
-            },
-            {
-                "Area": "UnknownLand",
-                "ISO 3 code": None,
-                "Date": "2022-05-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Solar",
-                "Is aggregated source": False,
-                "Generation (TWh)": 5.0,
-            },
-        ]
-    )
-
-
-def test_lam_sach_ember_thang_tong_hop_day_du(
+def test_lam_sach_ember_thang_truong_hop_thuong(
     bang_ember_thang_mau: pd.DataFrame,
     cau_hinh_mau: dict,
 ) -> None:
-    """Kiem tra toan bo pipeline lam sach tren nhieu tinh huong bien."""
+    """Kiem tra toan bo pipeline lam sach thang, bat bien df va tinh tai lap."""
     ban_sao_goc = bang_ember_thang_mau.copy(deep=True)
-    ket_qua, thong_ke = lam_sach_ember_thang(bang_ember_thang_mau, cau_hinh_mau)
+    ket_qua_1 = lam_sach_ember_thang(bang_ember_thang_mau, cau_hinh_mau)
+    ket_qua_2 = lam_sach_ember_thang(bang_ember_thang_mau, cau_hinh_mau)
 
     pd.testing.assert_frame_equal(bang_ember_thang_mau, ban_sao_goc)
+    pd.testing.assert_frame_equal(ket_qua_1, ket_qua_2)
 
-    assert list(ket_qua.columns) == cau_hinh_mau["cot"]["ember_thang_dau_ra"]
-    assert len(ket_qua) == 3
-    assert "NAN" not in set(ket_qua["iso3"])
+    assert list(ket_qua_1.columns) == cau_hinh_mau["cot"]["ember_thang_dau_ra"]
+    assert len(ket_qua_1) == 3
+    assert "NAN" not in set(ket_qua_1["iso3"])
 
-    dong_bel = ket_qua[ket_qua["iso3"] == "BEL"].iloc[0]
+    dong_bel = ket_qua_1[ket_qua_1["iso3"] == "BEL"].iloc[0]
+    assert dong_bel["country"] == "Belgium"
     assert dong_bel["source"] == "wind"
     assert dong_bel["season"] == "Summer"
     assert dong_bel["year"] == 2020
     assert dong_bel["month"] == 7
     assert dong_bel["generation_twh"] == pytest.approx(0.5)
 
-    dong_deu = ket_qua[ket_qua["iso3"] == "DEU"].iloc[0]
+    dong_deu = ket_qua_1[ket_qua_1["iso3"] == "DEU"].iloc[0]
     assert dong_deu["source"] == "coal"
     assert dong_deu["season"] == "Winter"
     assert dong_deu["generation_twh"] == pytest.approx(12.5)
 
-    dong_aut = ket_qua[ket_qua["iso3"] == "AUT"].iloc[0]
+    dong_aut = ket_qua_1[ket_qua_1["iso3"] == "AUT"].iloc[0]
     assert dong_aut["source"] == "net_imports"
     assert dong_aut["season"] == "Spring"
     assert dong_aut["generation_twh"] == pytest.approx(-1.25)
 
-    assert thong_ke["so_trung_khoa"] == 1
-    assert thong_ke["so_am_bat_thuong_da_loai"] == 1
-    assert thong_ke["so_am_net_imports_giu_lai"] == 1
 
+def test_lam_sach_ember_thang_tren_tep_mau_csv(cau_hinh_mau: dict) -> None:
+    """Chay lam sach tren tep ember_monthly_mau.csv (< 100 KB), khong sua tep goc."""
+    assert TEP_MONTHLY_MAU.is_file()
+    assert TEP_MONTHLY_MAU.stat().st_size < GIOI_HAN_KICH_THUOC_MAU_BYTES
 
-def test_lam_sach_tren_tep_mau_csv(cau_hinh_mau: dict) -> None:
-    """Chay lam sach tren tep ember_monthly_mau.csv va dam bao khong sua tep goc."""
     ma_bam_truoc = hashlib.sha256(TEP_MONTHLY_MAU.read_bytes()).hexdigest()
     df_tho = pd.read_csv(TEP_MONTHLY_MAU)
 
-    ket_qua, _ = lam_sach_ember_thang(df_tho, cau_hinh_mau)
+    ket_qua = lam_sach_ember_thang(df_tho, cau_hinh_mau)
     ma_bam_sau = hashlib.sha256(TEP_MONTHLY_MAU.read_bytes()).hexdigest()
 
     assert ma_bam_truoc == ma_bam_sau
@@ -554,116 +700,217 @@ def test_lam_sach_tren_tep_mau_csv(cau_hinh_mau: dict) -> None:
     assert list(ket_qua.columns) == cau_hinh_mau["cot"]["ember_thang_dau_ra"]
 
 
-def test_cac_buoc_thanh_phan_rieng_le(cau_hinh_mau: dict) -> None:
-    """Kiem tra tung ham buoc nho: loc, chuan hoa cot, gop nguon, mua, bat thuong."""
-    df_buoc_0 = pd.DataFrame(
+def test_lam_sach_ember_thang_bat_bien_thong_ke_tinh_tay(
+    cau_hinh_mau: dict,
+) -> None:
+    """Kiem thu bat bien: doi chieu 4 khoa thong_ke() voi dap so tinh tay."""
+    df_mau = _tao_bang_ember_mau(
         [
             {
-                "Area": "  France  ",
-                "ISO 3 code": "fra",
-                "Date": "2023-12-01",
+                "Area": "Belgium",
+                "ISO 3 code": "BEL",
+                "Date": "2022-06-01",
                 "Area type": "Country or economy",
                 "Electricity source": "Onshore wind",
                 "Is aggregated source": False,
-                "Generation (TWh)": "3.25",
+                "Generation (TWh)": 1.0,
+            },
+            {
+                "Area": "Belgium",
+                "ISO 3 code": "BEL",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Onshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": 1.0,
+            },
+            {
+                "Area": "Belgium",
+                "ISO 3 code": "BEL",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": 2.0,
+            },
+            {
+                "Area": "France",
+                "ISO 3 code": "123",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": 3.0,
             },
             {
                 "Area": "France",
                 "ISO 3 code": "FRA",
-                "Date": "2023-12-01",
-                "Area type": "Country or economy",
-                "Electricity source": "Onshore wind",
-                "Is aggregated source": False,
-                "Generation (TWh)": "3.25",
-            },
-            {
-                "Area": "MissingIso",
-                "ISO 3 code": float("nan"),
-                "Date": "2023-12-01",
+                "Date": "sai-ngay",
                 "Area type": "Country or economy",
                 "Electricity source": "Solar",
                 "Is aggregated source": False,
-                "Generation (TWh)": "1.0",
+                "Generation (TWh)": 3.0,
+            },
+            {
+                "Area": "France",
+                "ISO 3 code": "FRA",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": "abc",
+            },
+            {
+                "Area": "Germany",
+                "ISO 3 code": None,
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Hydro",
+                "Is aggregated source": False,
+                "Generation (TWh)": 4.0,
+            },
+            {
+                "Area": "Austria",
+                "ISO 3 code": "AUT",
+                "Date": "2022-06-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": -0.5,
+            },
+            {
+                "Area": "Europe",
+                "ISO 3 code": "EUR",
+                "Date": "2022-06-01",
+                "Area type": "Region",
+                "Electricity source": "Solar",
+                "Is aggregated source": False,
+                "Generation (TWh)": 99.0,
             },
         ]
     )
 
-    b1 = loc_quoc_gia_va_nguon_thanh_phan(df_buoc_0, cau_hinh_mau)
-    assert len(b1) == 3
+    bo = BoLamSachEmberThang(cau_hinh_mau)
+    ket_qua = bo.lam_sach(df_mau)
 
-    b2 = chuan_hoa_cot_va_kieu(b1)
-    assert list(b2["country"]) == ["France", "France"]
-    assert list(b2["iso3"]) == ["FRA", "FRA"]
-
-    thong_ke_trung: dict[str, int] = {}
-    b3 = chuan_hoa_nguon_va_gop(b2, cau_hinh_mau, thong_ke_trung=thong_ke_trung)
-    assert thong_ke_trung["so_trung_khoa"] == 1
-    assert len(b3) == 1
-    assert b3.loc[0, "source"] == "wind"
-    assert b3.loc[0, "generation_twh"] == pytest.approx(3.25)
-
-    b4 = trich_xuat_thoi_gian_va_mua(b3, cau_hinh_mau)
-    assert b4.loc[0, "season"] == "Winter"
-    assert b4.loc[0, "year"] == 2023
-    assert b4.loc[0, "month"] == 12
-
-    b5, tk = kiem_tra_bat_thuong_san_luong(
-        b4, so_trung_khoa=thong_ke_trung["so_trung_khoa"]
-    )
-    assert len(b5) == 1
-    assert tk["so_trung_khoa"] == 1
-    assert tk["so_dong_truoc_loc_am"] == 1
-
-
-def test_bo_lam_sach_ember_thang_class_va_dunder(
-    bang_ember_thang_mau: pd.DataFrame,
-    cau_hinh_mau: dict,
-    tmp_path: Path,
-) -> None:
-    """Kiem tra BoLamSachEmberThang: tu_tep_cau_hinh, thong_ke, luu_du_lieu, __repr__, __eq__."""
-    duong_dan_yaml = THU_MUC_GOC / "cau_hinh.yaml"
-    bo_1 = BoLamSachEmberThang.tu_tep_cau_hinh(duong_dan_yaml)
-    bo_2 = BoLamSachEmberThang(cau_hinh_mau)
-
-    assert bo_1 == bo_2
-    assert bo_1 != "khong_phai_bo_lam_sach"
-    assert "BoLamSachEmberThang" in repr(bo_1)
-
-    df_1 = bo_1.lam_sach(bang_ember_thang_mau)
-    df_2 = bo_2.lam_sach(bang_ember_thang_mau)
-
-    pd.testing.assert_frame_equal(df_1, df_2)
-    assert bo_1.thong_ke_gan_nhat["so_trung_khoa"] == 1
-    assert bo_1.thong_ke() == bo_1.thong_ke_gan_nhat
-
-    tep_luu = tmp_path / "out" / "ember_monthly_clean.csv"
-    duong_dan_da_luu = bo_1.luu_du_lieu(df_1, duong_dan_ra=tep_luu)
-    assert duong_dan_da_luu == tep_luu
-    assert tep_luu.is_file()
-
-    with pytest.raises(LoiDinhDangDuLieu):
-        BoLamSachEmberThang("cau_hinh_khong_hop_le")  
-
-
-def test_cac_ngoai_le_du_lieu_va_cau_hinh(
-    bang_ember_thang_mau: pd.DataFrame,
-    cau_hinh_mau: dict,
-) -> None:
-    """Phat dung ngoai le khi du lieu rong, thieu cot, sai cau hinh hoac rong sau loc."""
-    with pytest.raises(LoiDuLieuRong):
-        kiem_tra_cot_ember_thang(pd.DataFrame(), cau_hinh_mau)
-
-    with pytest.raises(LoiThieuCot):
-        lam_sach_ember_thang(pd.DataFrame({"Area": ["Vietnam"]}), cau_hinh_mau)
-
-    cau_hinh_thieu_cot_ra = {
-        **cau_hinh_mau,
-        "cot": {"ember_thang_goc": cau_hinh_mau["cot"]["ember_thang_goc"]},
+    assert len(ket_qua) == 2
+    assert bo.thong_ke() == {
+        "gia_tri_thieu": 4,
+        "ban_ghi_trung": 1,
+        "kieu_sai": 3,
+        "danh_muc_chuan_hoa": 2,
     }
-    with pytest.raises(LoiDinhDangDuLieu, match="ember_thang_dau_ra"):
-        lam_sach_ember_thang(bang_ember_thang_mau, cau_hinh_thieu_cot_ra)
 
-    df_chi_region = pd.DataFrame(
+
+def test_lam_sach_ember_thang_nguon_tong_hop_trung(cau_hinh_mau: dict) -> None:
+    """Khi tat loc Is aggregated: bo cha neu co con, giu cha neu khong co con."""
+    cfg = copy.deepcopy(cau_hinh_mau)
+    cfg["doc_du_lieu"]["ember_chi_lay_nguon_thanh_phan"] = False
+
+    df = _tao_bang_ember_mau(
+        [
+            {
+                "Area": "Germany",
+                "ISO 3 code": "DEU",
+                "Date": "2024-01-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Onshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": 15.0,
+            },
+            {
+                "Area": "Germany",
+                "ISO 3 code": "DEU",
+                "Date": "2024-01-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Offshore wind",
+                "Is aggregated source": False,
+                "Generation (TWh)": 3.0,
+            },
+            {
+                "Area": "Germany",
+                "ISO 3 code": "DEU",
+                "Date": "2024-01-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Wind",
+                "Is aggregated source": True,
+                "Generation (TWh)": 18.0,
+            },
+            {
+                "Area": "Vietnam",
+                "ISO 3 code": "VNM",
+                "Date": "2024-01-01",
+                "Area type": "Country or economy",
+                "Electricity source": "Wind",
+                "Is aggregated source": True,
+                "Generation (TWh)": 2.5,
+            },
+        ]
+    )
+
+    bo = BoLamSachEmberThang(cfg)
+    ket_qua = bo.lam_sach(df)
+
+    assert ket_qua[ket_qua["iso3"] == "DEU"]["generation_twh"].iloc[0] == pytest.approx(
+        18.0
+    )
+    assert ket_qua[ket_qua["iso3"] == "VNM"]["generation_twh"].iloc[0] == pytest.approx(
+        2.5
+    )
+
+
+def test_lam_sach_ember_thang_doi_chieu_total_generation(
+    bang_ember_thang_mau: pd.DataFrame,
+    cau_hinh_mau: dict,
+) -> None:
+    """Kiem tra bang_doi_chieu_gan_nhat va nguong_lech_twh cua Ember Monthly."""
+    bo = BoLamSachEmberThang(cau_hinh_mau)
+    df_sach = bo.lam_sach(bang_ember_thang_mau)
+    doi_chieu = bo.bang_doi_chieu_gan_nhat
+
+    assert len(doi_chieu) == 1
+    assert bool(doi_chieu.iloc[0]["khop"]) is True
+    assert bo.kiem_tra_nhat_quan(
+        bang_ember_thang_mau, df_sach, nguong_lech_twh=0.0
+    )["khop"].all()
+
+
+def test_lam_sach_ember_thang_bang_rong(cau_hinh_mau: dict) -> None:
+    """Ca bien 1: bang Ember Monthly rong phat LoiDuLieuRong."""
+    with pytest.raises(LoiDuLieuRong):
+        lam_sach_ember_thang(pd.DataFrame(), cau_hinh_mau)
+
+
+def test_lam_sach_ember_thang_thieu_cot_bat_buoc(
+    bang_ember_thang_mau: pd.DataFrame,
+    cau_hinh_mau: dict,
+) -> None:
+    """Ca bien 2: thieu cot Date phat LoiThieuCot."""
+    with pytest.raises(LoiThieuCot, match="Date"):
+        lam_sach_ember_thang(
+            bang_ember_thang_mau.drop(columns=["Date"]), cau_hinh_mau
+        )
+
+
+def test_lam_sach_ember_thang_cot_toan_gia_tri_thieu(
+    bang_ember_thang_mau: pd.DataFrame,
+    cau_hinh_mau: dict,
+) -> None:
+    """Ca bien 3: cot Date hoac Generation toan gia tri thieu phat LoiDinhDangDuLieu."""
+    df_date_na = bang_ember_thang_mau.copy()
+    df_date_na["Date"] = pd.NA
+    with pytest.raises(LoiDinhDangDuLieu, match="Date"):
+        lam_sach_ember_thang(df_date_na, cau_hinh_mau)
+
+    df_gen_na = bang_ember_thang_mau.copy()
+    df_gen_na["Generation (TWh)"] = pd.NA
+    with pytest.raises(LoiDinhDangDuLieu, match="Generation"):
+        lam_sach_ember_thang(df_gen_na, cau_hinh_mau)
+
+
+def test_lam_sach_ember_thang_rong_sau_khi_loc(cau_hinh_mau: dict) -> None:
+    """Bang chi gom dong Region phat LoiDuLieuRong."""
+    df_chi_region = _tao_bang_ember_mau(
         [
             {
                 "Area": "World",
@@ -680,8 +927,42 @@ def test_cac_ngoai_le_du_lieu_va_cau_hinh(
         lam_sach_ember_thang(df_chi_region, cau_hinh_mau)
 
 
-def test_chay_lam_sach_ember_thang_luu_tep(tmp_path: Path) -> None:
-    """Kiem tra ham chay_lam_sach_ember_thang doc tu raw va xuat CSV ra interim."""
+def test_lam_sach_ember_thang_dunder_cau_hinh_va_luu_du_lieu(
+    bang_ember_thang_mau: pd.DataFrame,
+    cau_hinh_mau: dict,
+    tmp_path: Path,
+) -> None:
+    """Kiem tra tu_tep_cau_hinh, __repr__, __eq__, kiem tra YAML va luu_du_lieu."""
+    bo_1 = BoLamSachEmberThang.tu_tep_cau_hinh(TEP_CAU_HINH)
+    bo_2 = BoLamSachEmberThang(cau_hinh_mau)
+
+    assert bo_1 == bo_2
+    assert bo_1 != "khong_phai_bo_lam_sach"
+    assert "BoLamSachEmberThang" in repr(bo_1)
+
+    df_1 = bo_1.lam_sach(bang_ember_thang_mau)
+    assert bo_1.thong_ke() == {
+        "gia_tri_thieu": 1,
+        "ban_ghi_trung": 1,
+        "kieu_sai": 0,
+        "danh_muc_chuan_hoa": 5,
+    }
+
+    tep_luu = tmp_path / "out" / "ember_monthly_clean.csv"
+    assert bo_1.luu_du_lieu(df_1, duong_dan_ra=tep_luu) == tep_luu
+    assert tep_luu.is_file()
+
+    cfg_thieu = copy.deepcopy(cau_hinh_mau)
+    del cfg_thieu["cot"]["ember_thang_dau_ra"]
+    with pytest.raises(LoiDinhDangDuLieu, match="ember_thang_dau_ra"):
+        BoLamSachEmberThang(cfg_thieu)
+
+
+def test_chay_lam_sach_ember_thang_luu_tep_interim(
+    tmp_path: Path,
+    cau_hinh_mau: dict,
+) -> None:
+    """Kiem tra chay_lam_sach_ember_thang doc tu raw va xuat CSV ra interim."""
     thu_muc_raw = tmp_path / "raw"
     thu_muc_interim = tmp_path / "interim"
     thu_muc_raw.mkdir(parents=True, exist_ok=True)
@@ -689,17 +970,10 @@ def test_chay_lam_sach_ember_thang_luu_tep(tmp_path: Path) -> None:
     tep_nguon = thu_muc_raw / "ember_monthly_test.csv"
     tep_nguon.write_bytes(TEP_MONTHLY_MAU.read_bytes())
 
-    cau_hinh_goc = QuanLyCauHinh(THU_MUC_GOC / "cau_hinh.yaml").du_lieu
-    cau_hinh_tam = dict(cau_hinh_goc)
-    cau_hinh_tam["duong_dan"] = {
-        **cau_hinh_goc["duong_dan"],
-        "raw": str(thu_muc_raw),
-        "interim": str(thu_muc_interim),
-    }
-    cau_hinh_tam["tep_du_lieu"] = {
-        **cau_hinh_goc["tep_du_lieu"],
-        "san_luong_dien_theo_thang": "ember_monthly_test.csv",
-    }
+    cau_hinh_tam = copy.deepcopy(cau_hinh_mau)
+    cau_hinh_tam["duong_dan"]["raw"] = str(thu_muc_raw)
+    cau_hinh_tam["duong_dan"]["interim"] = str(thu_muc_interim)
+    cau_hinh_tam["tep_du_lieu"]["san_luong_dien_theo_thang"] = "ember_monthly_test.csv"
 
     tep_yaml = tmp_path / "cau_hinh_test.yaml"
     tep_yaml.write_text(
@@ -708,24 +982,25 @@ def test_chay_lam_sach_ember_thang_luu_tep(tmp_path: Path) -> None:
     )
 
     tep_ket_qua = chay_lam_sach_ember_thang(tep_yaml)
-    assert tep_ket_qua == thu_muc_interim / "ember_monthly_clean.csv"
+    ten_sach = cau_hinh_mau["tep_du_lieu"]["ember_thang_sach"]
+    assert tep_ket_qua == thu_muc_interim / ten_sach
     assert tep_ket_qua.is_file()
 
     df_doc_lai = pd.read_csv(tep_ket_qua)
     assert not df_doc_lai.empty
-    assert list(df_doc_lai.columns) == cau_hinh_goc["cot"]["ember_thang_dau_ra"]
+    assert list(df_doc_lai.columns) == cau_hinh_mau["cot"]["ember_thang_dau_ra"]
 
 
 # -------------------------------------------------------------------
+# Phan 4: Kiem thu BoLamSachWorldBank va lam_sach_world_bank
+# -------------------------------------------------------------------
 
 
-def _tao_bang_wb_mau(cac_dong: list[dict[str, object]]) -> pd.DataFrame:
-    """Tao nhanh DataFrame dung 5 cot bat buoc cua World Bank cho kiem thu."""
-    return pd.DataFrame(cac_dong)
+def test_lam_sach_world_bank_du_lieu_mau_hop_le(cau_hinh_mau: dict) -> None:
+    """Lam sach tep mau World Bank (< 100 KB), khong sua df goc, tra 5 cot chuan."""
+    assert TEP_WB_MAU.is_file()
+    assert TEP_WB_MAU.stat().st_size < GIOI_HAN_KICH_THUOC_MAU_BYTES
 
-
-def test_lam_sach_world_bank_du_lieu_mau_hop_le() -> None:
-    """Lam sach tep mau World Bank, khong sua df goc va tra dung 5 cot chuan."""
     df_goc = pd.read_csv(TEP_WB_MAU)
     ban_sao = df_goc.copy(deep=True)
     bo_lam_sach = BoLamSachWorldBank.tu_tep_cau_hinh(TEP_CAU_HINH)
@@ -735,13 +1010,7 @@ def test_lam_sach_world_bank_du_lieu_mau_hop_le() -> None:
 
     pd.testing.assert_frame_equal(df_goc, ban_sao)
     pd.testing.assert_frame_equal(df_sach_1, df_sach_2)
-    assert list(df_sach_1.columns) == [
-        "country",
-        "iso3",
-        "year",
-        "gdp_per_capita_ppp_2021",
-        "gdp_tier",
-    ]
+    assert list(df_sach_1.columns) == cau_hinh_mau["cot"]["world_bank_dau_ra"]
     assert len(df_sach_1) == 4
     assert pd.api.types.is_integer_dtype(df_sach_1["year"])
     assert pd.api.types.is_float_dtype(df_sach_1["gdp_per_capita_ppp_2021"])
@@ -759,7 +1028,6 @@ def test_lam_sach_world_bank_phan_tang_quartile_rieng_tung_nam() -> None:
     """Cung muc GDP 20000 nhung thuoc Q4 nam 2020 va Q1 nam 2024."""
     df_tho = _tao_bang_wb_mau(
         [
-            # Nam 2020: VNM (20000) la cao nhat -> Q4_cao
             {
                 "countryiso3code": "AAA",
                 "country_name": "Nuoc A",
@@ -788,7 +1056,6 @@ def test_lam_sach_world_bank_phan_tang_quartile_rieng_tung_nam() -> None:
                 "date": 2020,
                 "value": 20000.0,
             },
-            # Nam 2024: VNM (20000) la thap nhat -> Q1_thap
             {
                 "countryiso3code": "VNM",
                 "country_name": "Viet Nam",
@@ -832,7 +1099,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
     """Kiem thu bat bien: so sanh thong_ke() voi so lieu tinh tay tung khuyet tat."""
     df_tho = _tao_bang_wb_mau(
         [
-            # 1. Hop le, can chuan hoa khoang trang + chu thuong -> danh_muc_chuan_hoa (+1)
             {
                 "countryiso3code": " vnm ",
                 "country_name": " Viet Nam ",
@@ -840,7 +1106,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "15000.5",
             },
-            # 2. Hop le
             {
                 "countryiso3code": "TUR",
                 "country_name": "Turkiye",
@@ -848,7 +1113,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "39000.0",
             },
-            # 3. Hop le
             {
                 "countryiso3code": "DEU",
                 "country_name": "Germany",
@@ -856,7 +1120,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "63000.0",
             },
-            # 4. Hop le
             {
                 "countryiso3code": "AUT",
                 "country_name": "Austria",
@@ -864,7 +1127,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "65000.0",
             },
-            # 5. Trung khoa (VNM, NY.GDP.PCAP.PP.KD, 2024) -> ban_ghi_trung (+1)
             {
                 "countryiso3code": "VNM",
                 "country_name": "Viet Nam",
@@ -872,7 +1134,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "15000.5",
             },
-            # 6. Chuoi rong ISO3 -> gia_tri_thieu (+1)
             {
                 "countryiso3code": "   ",
                 "country_name": "High income",
@@ -880,7 +1141,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "55000.0",
             },
-            # 7. Ma ISO3 sai dinh dang (co so) -> kieu_sai (+1), gia_tri_thieu (+1)
             {
                 "countryiso3code": "1A",
                 "country_name": "Arab World",
@@ -888,7 +1148,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "18000.0",
             },
-            # 8. GDP thieu -> gia_tri_thieu (+1)
             {
                 "countryiso3code": "FRA",
                 "country_name": "France",
@@ -896,7 +1155,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": None,
             },
-            # 9. GDP sai kieu chuoi -> kieu_sai (+1), gia_tri_thieu (+1)
             {
                 "countryiso3code": "ITA",
                 "country_name": "Italy",
@@ -904,7 +1162,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "khong_phai_so",
             },
-            # 10. GDP am -> so_dong_gdp_am_hoac_khong (+1)
             {
                 "countryiso3code": "ESP",
                 "country_name": "Spain",
@@ -912,7 +1169,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "-120.0",
             },
-            # 11. GDP bang 0 -> so_dong_gdp_am_hoac_khong (+1)
             {
                 "countryiso3code": "POL",
                 "country_name": "Poland",
@@ -920,7 +1176,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "2024",
                 "value": "0",
             },
-            # 12. Ngoai khoang nam 2000-2025 -> so_dong_ngoai_khoang_nam (+1)
             {
                 "countryiso3code": "JPN",
                 "country_name": "Japan",
@@ -928,7 +1183,6 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
                 "date": "1999",
                 "value": "41000.0",
             },
-            # 13. Sai chi so -> so_dong_sai_chi_so_loai (+1)
             {
                 "countryiso3code": "USA",
                 "country_name": "United States",
@@ -961,7 +1215,6 @@ def test_lam_sach_world_bank_trung_bien_va_nam_it_hon_bon_dong() -> None:
     """Phan tang on dinh khi gia tri GDP trung nhau va khi nam co it hon 4 quoc gia."""
     df_tho = _tao_bang_wb_mau(
         [
-            # Nam 2021: 4 quoc gia cung GDP 10000 (trung bien qcut)
             {
                 "countryiso3code": "AAA",
                 "country_name": "Nuoc A",
@@ -990,7 +1243,6 @@ def test_lam_sach_world_bank_trung_bien_va_nam_it_hon_bon_dong() -> None:
                 "date": 2021,
                 "value": 10000.0,
             },
-            # Nam 2022: chi co 2 quoc gia (< 4)
             {
                 "countryiso3code": "AAA",
                 "country_name": "Nuoc A",
@@ -1018,6 +1270,7 @@ def test_lam_sach_world_bank_trung_bien_va_nam_it_hon_bon_dong() -> None:
 
 def test_lam_sach_world_bank_luu_du_lieu_va_phuong_thuc_dac_biet(
     tmp_path: Path,
+    cau_hinh_mau: dict,
 ) -> None:
     """Kiem tra QuanLyCauHinh, __eq__, __repr__, property va luu CSV dau ra."""
     bo_1 = BoLamSachWorldBank.tu_tep_cau_hinh(TEP_CAU_HINH)
@@ -1025,12 +1278,7 @@ def test_lam_sach_world_bank_luu_du_lieu_va_phuong_thuc_dac_biet(
 
     assert bo_1 == bo_2
     assert "BoLamSachWorldBank" in repr(bo_1)
-    assert bo_1.nhan_nhom_gdp == [
-        "Q1_thap",
-        "Q2_trung_binh_thap",
-        "Q3_trung_binh_cao",
-        "Q4_cao",
-    ]
+    assert bo_1.nhan_nhom_gdp == cau_hinh_mau["phan_tich"]["nhom_gdp"]["nhan"]
 
     df_sach = bo_1.lam_sach(pd.read_csv(TEP_WB_MAU))
     tep_ra = tmp_path / "world_bank_clean.csv"
@@ -1039,13 +1287,7 @@ def test_lam_sach_world_bank_luu_du_lieu_va_phuong_thuc_dac_biet(
     assert ket_qua_luu == tep_ra
     assert tep_ra.is_file()
     df_doc_lai = pd.read_csv(tep_ra)
-    assert list(df_doc_lai.columns) == [
-        "country",
-        "iso3",
-        "year",
-        "gdp_per_capita_ppp_2021",
-        "gdp_tier",
-    ]
+    assert list(df_doc_lai.columns) == cau_hinh_mau["cot"]["world_bank_dau_ra"]
     assert len(df_doc_lai) == 4
 
 
@@ -1081,7 +1323,7 @@ def test_lam_sach_world_bank_cot_toan_gia_tri_thieu() -> None:
 
 
 def test_lam_sach_world_bank_het_du_lieu_sau_loc() -> None:
-    """Phat LoiDuLieuRong khi moi dong deu bi loai do ngoai khoang nam hoac GDP <= 0."""
+    """Phat LoiDuLieuRong khi moi dong bi loai do ngoai khoang nam."""
     df_ngoai_nam = _tao_bang_wb_mau(
         [
             {

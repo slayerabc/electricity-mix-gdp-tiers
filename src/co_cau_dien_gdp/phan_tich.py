@@ -1,199 +1,573 @@
+"""Lop tong hop san luong dien theo nam, theo mua, tinh ty trong va ghep GDP."""
+
+from __future__ import annotations
+
+import logging
 from pathlib import Path
 from typing import Any
-import sys
 
 import numpy as np
 import pandas as pd
-import yaml
+
+from .cau_hinh import QuanLyCauHinh
+from .lop_co_so import (
+    LoiDinhDangDuLieu,
+    LoiDuLieuRong,
+    LoiThieuCot,
+)
+
+NHAT_KY = logging.getLogger(__name__)
+DUONG_DAN_CAU_HINH_MAC_DINH = Path("cau_hinh.yaml")
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONFIG_PATH = PROJECT_ROOT/"cau_hinh.yaml"
+def tai_cau_hinh(
+    duong_dan: str | Path = DUONG_DAN_CAU_HINH_MAC_DINH,
+) -> dict[str, Any]:
+    """Doc tep cau hinh YAML qua QuanLyCauHinh va tra ve tu dien tham so.
 
-MUA_MAC_DINH = {
-    12: "Winter", 1: "Winter", 2: "Winter",
-    3: "Spring", 4: "Spring", 5: "Spring",
-    6: "Summer", 7: "Summer", 8: "Summer",
-    9: "Autumn", 10: "Autumn", 11: "Autumn",
-}
+    Tham so:
+        duong_dan: Duong dan tuong doi toi tep cau_hinh.yaml.
 
-# ---------------------------------------------------------------------------
-# Các hàm tiện ích nhỏ
-# ---------------------------------------------------------------------------
-def tai_cau_hinh(duong_dan: str | Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
-    """Đọc tệp cấu hình YAML. Không có tệp thì trả về dict rỗng."""
-    path = Path(duong_dan)
-    if not path.exists():
-        return {}
-    with path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+    Tra ve:
+        Tu dien chua toan bo tham so cau hinh da kiem tra.
+
+    Ngoai le:
+        CauHinhError: Khi tep cau hinh khong ton tai hoac sai cu phap YAML.
+    """
+    return QuanLyCauHinh(duong_dan).du_lieu
 
 
 def tinh_tong(df: pd.DataFrame, cot: list[str]) -> pd.Series:
-    """Cộng các cột theo từng dòng. Nếu tất cả đều thiếu (NaN) thì kết quả là NaN, không phải 0."""
+    """Cong cac cot theo tung dong; neu tat ca deu thieu (NaN) thi tra ve NaN.
+
+    Tham so:
+        df: Bang du lieu chua cac cot can cong.
+        cot: Danh sach ten cot can tinh tong theo hang.
+
+    Tra ve:
+        Series tong theo hang (kieu float).
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    if not cot:
+        return pd.Series(np.nan, index=df.index, dtype=float)
     return df[cot].sum(axis=1, min_count=1)
 
 
 def chia_phan_tram(tu_so: pd.Series, mau_so: pd.Series) -> pd.Series:
-    """Tính tu_so / mau_so * 100. Mẫu số bằng 0 hoặc thiếu thì kết quả là NaN."""
-    return tu_so / mau_so.where(mau_so != 0) * 100
+    """Tinh tu_so / mau_so * 100 bang NumPy; mau so <= 0 hoac thieu tra ve NaN.
+
+    Tham so:
+        tu_so: Series gia tri tu so.
+        mau_so: Series gia tri mau so.
+
+    Tra ve:
+        Series ty trong don vi phan tram (%).
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    tu = tu_so.to_numpy(dtype=float)
+    mau = mau_so.to_numpy(dtype=float)
+    hop_le = np.isfinite(tu) & np.isfinite(mau) & (mau > 0)
+    ket_qua = np.full(len(tu), np.nan, dtype=float)
+    np.divide(tu, mau, out=ket_qua, where=hop_le)
+    return pd.Series(ket_qua * 100.0, index=tu_so.index, dtype=float)
 
 
-# ---------------------------------------------------------------------------
-# Lớp tong hop
-# ---------------------------------------------------------------------------
 class TongHopDienGdp:
+    """Tong hop san luong dien theo nam/mua, tinh ty trong va ghep GDP World Bank.
+
+    Tham so:
+        df_monthly: Bang du lieu Ember Monthly da lam sach.
+        df_yearly: Bang du lieu Ember Yearly da lam sach.
+        df_world_bank: Bang du lieu World Bank GDP PPP da lam sach.
+        config: QuanLyCauHinh, dict, duong dan tep cau_hinh.yaml hoac None.
+
+    Tra ve:
+        Doi tuong TongHopDienGdp.
+
+    Ngoai le:
+        LoiDinhDangDuLieu: Khi cau hinh thieu tham so bat buoc hoac sai kieu.
+        CauHinhError: Khi tep cau hinh khong ton tai hoac sai cu phap YAML.
+    """
+
     def __init__(
         self,
-        df_monthly: pd.DataFrame,
-        df_yearly: pd.DataFrame,
-        df_world_bank: pd.DataFrame,
-        config: dict[str, Any] | str | Path | None = None,
-    ):
+        df_monthly: pd.DataFrame | None = None,
+        df_yearly: pd.DataFrame | None = None,
+        df_world_bank: pd.DataFrame | None = None,
+        config: QuanLyCauHinh | dict[str, Any] | str | Path | None = None,
+    ) -> None:
+        """Khoi tao bo tong hop dien - GDP bang toan bo tham so tu cau_hinh.yaml.
+
+        Tham so:
+            df_monthly: Bang Ember Monthly da lam sach.
+            df_yearly: Bang Ember Yearly da lam sach.
+            df_world_bank: Bang World Bank da lam sach.
+            config: QuanLyCauHinh, dict, duong dan cau_hinh.yaml hoac None.
+
+        Tra ve:
+            Khong tra ve gia tri.
+
+        Ngoai le:
+            LoiDinhDangDuLieu: Khi cau hinh sai kieu hoac thieu khoa bat buoc.
+            CauHinhError: Khi tep cau hinh khong hop le.
+        """
         self.df_monthly = df_monthly
         self.df_yearly = df_yearly
         self.df_world_bank = df_world_bank
 
-        # config có thể là dict, đường dẫn, hoặc None (dùng đường dẫn mặc định)
-        if isinstance(config, dict):
+        if isinstance(config, QuanLyCauHinh):
+            self._quan_ly_cau_hinh: QuanLyCauHinh | None = config
+            self.config = config.du_lieu
+        elif isinstance(config, dict):
+            self._quan_ly_cau_hinh = None
             self.config = config
+        elif config is None or isinstance(config, (str, Path)):
+            self._quan_ly_cau_hinh = QuanLyCauHinh(
+                config or DUONG_DAN_CAU_HINH_MAC_DINH
+            )
+            self.config = self._quan_ly_cau_hinh.du_lieu
         else:
-            self.config = tai_cau_hinh(config or DEFAULT_CONFIG_PATH)
+            raise LoiDinhDangDuLieu(
+                "config phai la QuanLyCauHinh, dict, str, Path hoac None."
+            )
 
-        cfg = self.config.get("phan_tich", {})
-        self.nguon_tai_tao = list(
-            cfg.get("nguon_tai_tao", ["hydro", "wind", "solar", "bioenergy", "other_renewables"])
+        cfg = self._lay_muc_dict(self.config, "phan_tich")
+        doc_cfg = self._lay_muc_dict(self.config, "doc_du_lieu")
+        cot_cfg = self._lay_muc_dict(self.config, "cot")
+        wb_cfg = self._lay_muc_dict(self.config, "world_bank_api")
+
+        self.nguon_tai_tao = self._doc_danh_sach_chuoi(
+            cfg, "nguon_tai_tao", "phan_tich.nguon_tai_tao"
         )
-        self.nguon_hoa_thach = list(cfg.get("nguon_hoa_thach", ["coal", "gas", "other_fossil"]))
-        self.nguon_chinh = list(cfg.get("nguon_chinh", ["hydro", "wind", "solar", "fossil"]))
+        self.nguon_hoa_thach = self._doc_danh_sach_chuoi(
+            cfg, "nguon_hoa_thach", "phan_tich.nguon_hoa_thach"
+        )
+        self.nguon_hat_nhan = self._doc_danh_sach_chuoi(
+            cfg, "nguon_hat_nhan", "phan_tich.nguon_hat_nhan"
+        )
+        self.nguon_chinh = self._doc_danh_sach_chuoi(
+            cfg, "nguon_chinh", "phan_tich.nguon_chinh"
+        )
+        self.nguon_khong_tinh_noi_dia = frozenset(
+            self._doc_danh_sach_chuoi(
+                cfg, "nguon_khong_tinh_noi_dia", "phan_tich.nguon_khong_tinh_noi_dia"
+            )
+        )
+
+        bang_chuan_hoa = cfg.get("chuan_hoa_nguon")
+        if not isinstance(bang_chuan_hoa, dict) or not bang_chuan_hoa:
+            raise LoiDinhDangDuLieu(
+                "Thieu muc 'phan_tich.chuan_hoa_nguon' trong cau hinh."
+            )
         self.chuan_hoa_nguon = {
             str(k).strip().lower(): str(v).strip().lower()
-            for k, v in cfg.get("chuan_hoa_nguon", {}).items()
+            for k, v in bang_chuan_hoa.items()
         }
-        # Quy ước mùa: {tháng: tên mùa}. Khóa trong YAML là chuỗi nên đổi sang int.
-        self.quy_uoc_mua = {int(t): str(m) for t, m in cfg.get("mua", MUA_MAC_DINH).items()}
-        # Số tháng mỗi mùa cần có, ví dụ {"Winter": 3, "Spring": 3, ...}
-        self.so_thang_moi_mua = pd.Series(self.quy_uoc_mua).value_counts().to_dict()
 
-    # -----------------------------------------------------------------------
-    # Bước chuẩn bị dữ liệu tháng (dùng chung cho hàm theo năm và theo mùa)
-    # -----------------------------------------------------------------------
+        bang_trung = cfg.get("nguon_tong_hop_trung")
+        if not isinstance(bang_trung, dict) or not bang_trung:
+            raise LoiDinhDangDuLieu(
+                "Thieu muc 'phan_tich.nguon_tong_hop_trung' trong cau hinh."
+            )
+        self.nguon_tong_hop_trung: dict[str, tuple[str, ...]] = {}
+        for cha, ds in bang_trung.items():
+            if not isinstance(ds, list) or not ds:
+                raise LoiDinhDangDuLieu(
+                    f"Muc 'phan_tich.nguon_tong_hop_trung.{cha}' phai la danh sach "
+                    "khong rong."
+                )
+            self.nguon_tong_hop_trung[str(cha).strip().lower()] = tuple(
+                str(c).strip().lower() for c in ds
+            )
+
+        bang_mua = cfg.get("mua")
+        if not isinstance(bang_mua, dict) or not bang_mua:
+            raise LoiDinhDangDuLieu("Thieu muc 'phan_tich.mua' trong cau hinh.")
+        try:
+            self.quy_uoc_mua = {
+                int(str(t).strip()): str(m).strip() for t, m in bang_mua.items()
+            }
+        except ValueError as exc:
+            raise LoiDinhDangDuLieu(
+                "Khoa thang trong 'phan_tich.mua' phai la so nguyen."
+            ) from exc
+
+        self.so_thang_moi_mua: dict[str, int] = (
+            pd.Series(self.quy_uoc_mua).value_counts().to_dict()
+        )
+
+        if "ember_chi_lay_nguon_thanh_phan" not in doc_cfg:
+            raise LoiDinhDangDuLieu(
+                "Thieu 'doc_du_lieu.ember_chi_lay_nguon_thanh_phan' trong cau hinh."
+            )
+        chi_lay_tp = doc_cfg["ember_chi_lay_nguon_thanh_phan"]
+        if not isinstance(chi_lay_tp, bool):
+            raise LoiDinhDangDuLieu(
+                "Gia tri 'doc_du_lieu.ember_chi_lay_nguon_thanh_phan' phai la bool."
+            )
+        self.chi_lay_nguon_thanh_phan = chi_lay_tp
+        self.nguon_tong_hop_giu_lai = frozenset(
+            self._doc_danh_sach_chuoi(
+                doc_cfg,
+                "ember_nguon_tong_hop_giu_lai",
+                "doc_du_lieu.ember_nguon_tong_hop_giu_lai",
+            )
+        )
+
+        chi_so_raw = wb_cfg.get("chi_so")
+        if not isinstance(chi_so_raw, str) or not chi_so_raw.strip():
+            raise LoiDinhDangDuLieu("Thieu 'world_bank_api.chi_so' trong cau hinh.")
+        self.chi_so_gdp = chi_so_raw.strip()
+
+        cot_bo_qua = self._doc_danh_sach_chuoi(
+            cot_cfg, "khong_phai_nguon", "cot.khong_phai_nguon"
+        )
+        self.cot_khong_phai_nguon = frozenset(cot_bo_qua) | {self.chi_so_gdp.lower()}
+
+    def __repr__(self) -> str:
+        """Tra ve chuoi mo ta ngan gon so dong cac bang cua TongHopDienGdp.
+
+        Tham so:
+            Khong co tham so.
+
+        Tra ve:
+            Chuoi mo ta kich thuoc bang thang, bang nam va bang World Bank.
+
+        Ngoai le:
+            Khong phat ngoai le.
+        """
+        n_m = len(self.df_monthly) if self.df_monthly is not None else 0
+        n_y = len(self.df_yearly) if self.df_yearly is not None else 0
+        n_w = len(self.df_world_bank) if self.df_world_bank is not None else 0
+        return (
+            f"TongHopDienGdp(so_dong_thang={n_m}, "
+            f"so_dong_nam={n_y}, so_dong_wb={n_w})"
+        )
+
+    def __eq__(self, doi_tuong_khac: object) -> bool:
+        """So sanh hai TongHopDienGdp theo quy uoc nguon, mua va chi so GDP.
+
+        Tham so:
+            doi_tuong_khac: Doi tuong can so sanh.
+
+        Tra ve:
+            True neu cung lop va cung cau hinh phan tich.
+
+        Ngoai le:
+            Khong phat ngoai le.
+        """
+        if type(self) is not type(doi_tuong_khac):
+            return False
+        return (
+            self.nguon_tai_tao == doi_tuong_khac.nguon_tai_tao
+            and self.nguon_hoa_thach == doi_tuong_khac.nguon_hoa_thach
+            and self.nguon_hat_nhan == doi_tuong_khac.nguon_hat_nhan
+            and self.quy_uoc_mua == doi_tuong_khac.quy_uoc_mua
+            and self.chi_so_gdp == doi_tuong_khac.chi_so_gdp
+        )
+
+    @staticmethod
+    def _lay_muc_dict(du_lieu: dict[str, Any], khoa: str) -> dict[str, Any]:
+        """Lay mot muc bat buoc dang tu dien tu cau hinh YAML."""
+        muc = du_lieu.get(khoa)
+        if not isinstance(muc, dict):
+            raise LoiDinhDangDuLieu(f"Thieu muc '{khoa}' hop le trong cau hinh.")
+        return muc
+
+    @staticmethod
+    def _doc_danh_sach_chuoi(
+        muc: dict[str, Any],
+        khoa: str,
+        duong_dan_khoa: str,
+    ) -> list[str]:
+        """Doc danh sach chuoi khong rong (chu thuong) tu cau hinh YAML."""
+        ds = muc.get(khoa)
+        if not isinstance(ds, list) or not ds:
+            raise LoiDinhDangDuLieu(
+                f"Thieu danh sach '{duong_dan_khoa}' trong cau hinh."
+            )
+        ket_qua = [str(item).strip().lower() for item in ds]
+        if any(not item for item in ket_qua):
+            raise LoiDinhDangDuLieu(
+                f"Danh sach '{duong_dan_khoa}' chua phan tu rong."
+            )
+        return ket_qua
+
     @staticmethod
     def _tim_cot(df: pd.DataFrame, ung_vien: list[str], mo_ta: str) -> str:
-        """Trả về tên cột đầu tiên trong danh sách ứng viên có mặt trong df."""
+        """Tra ve ten cot dau tien trong danh sach ung vien co mat trong df."""
         for col in ung_vien:
             if col in df.columns:
                 return col
-        raise KeyError(f"Thiếu cột {mo_ta}. Các tên hợp lệ: {ung_vien}")
+        raise LoiThieuCot(
+            f"Thieu cot {mo_ta}. Cac ten hop le: {', '.join(ung_vien)}."
+        )
 
-    @staticmethod
-    def _lay_cot_nguon(df: pd.DataFrame) -> list[str]:
-        """Lấy các cột số là sản lượng điện (bỏ năm, tháng, tỷ trọng, cột phụ bắt đầu bằng '_')."""
-        khong_phai_nguon = {"year", "month", "season", "value", "date", "ny.gdp.pcap.pp.kd"}
-        cot_nguon = []
+    def _lay_cot_nguon(self, df: pd.DataFrame) -> list[str]:
+        """Lay cac cot so la san luong dien noi dia theo cau_hinh.yaml."""
+        cot_nguon: list[str] = []
         for col in df.columns:
             ten = str(col).strip().lower()
-            if ten.startswith("_") or ten in khong_phai_nguon or ten.endswith("share"):
+            if (
+                ten.startswith("_")
+                or ten in self.cot_khong_phai_nguon
+                or ten in self.nguon_khong_tinh_noi_dia
+                or ten.endswith("share")
+            ):
                 continue
             if pd.api.types.is_numeric_dtype(df[col]):
                 cot_nguon.append(col)
         return cot_nguon
 
+    def _loai_nguon_cha_trung(
+        self,
+        df: pd.DataFrame,
+        khoa: list[str],
+    ) -> pd.DataFrame:
+        """Bo nguon cha neu cung khoa da co nguon con (theo cau_hinh.yaml)."""
+        if df.empty:
+            return df
+        giu_dong = [True] * len(df)
+        cac_khoa = list(zip(*(df[c] for c in khoa)))
+        for cha, tap_con in self.nguon_tong_hop_trung.items():
+            con = df[df["_source_goc"].isin(tap_con)]
+            if con.empty:
+                continue
+            khoa_co_con = set(zip(*(con[c] for c in khoa)))
+            for i, (nguon, cap) in enumerate(zip(df["_source_goc"], cac_khoa)):
+                if nguon == cha and cap in khoa_co_con:
+                    giu_dong[i] = False
+        return df.loc[pd.Series(giu_dong, index=df.index, dtype=bool)].copy()
+
     def _chuyen_sang_dang_rong(
-        self, df: pd.DataFrame, col_country: str, col_iso3: str, col_date: str
+        self,
+        df: pd.DataFrame,
+        khoa: list[str],
     ) -> tuple[pd.DataFrame, list[str]]:
-        """Đổi dữ liệu dạng dài (source, generation_twh) sang dạng rộng: mỗi nguồn một cột."""
-        # Bỏ các dòng tổng hợp (nếu có) để không cộng trùng
-        if "is_aggregated_source" in df.columns:
-            la_tong_hop = df["is_aggregated_source"].astype(str).str.lower().isin(["true", "1", "yes"])
-            df = df[~la_tong_hop]
+        """Doi du lieu dang dai (source, generation_twh) sang dang rong theo khoa."""
+        ban = df.copy()
+        ban["_source_goc"] = ban["source"].astype("string").str.strip().str.lower()
 
-        df = df.assign(
-            _source=df["source"].astype("string").str.strip().str.lower().replace(self.chuan_hoa_nguon),
-            generation_twh=pd.to_numeric(df["generation_twh"], errors="coerce"),
+        if self.chi_lay_nguon_thanh_phan:
+            for cot_agg in ("is_aggregated_source", "Is aggregated source"):
+                if cot_agg in ban.columns:
+                    la_tong_hop = (
+                        ban[cot_agg]
+                        .astype(str)
+                        .str.strip()
+                        .str.lower()
+                        .isin({"true", "1", "yes"})
+                    )
+                    la_giu_lai = ban["_source_goc"].isin(self.nguon_tong_hop_giu_lai)
+                    ban = ban[(~la_tong_hop) | la_giu_lai].copy()
+                    break
+
+        ban = self._loai_nguon_cha_trung(ban, khoa=khoa)
+        ban["_source"] = ban["_source_goc"].map(
+            lambda s: self.chuan_hoa_nguon.get(s, s) if pd.notna(s) else pd.NA
         )
+        ban["generation_twh"] = pd.to_numeric(ban["generation_twh"], errors="coerce")
 
-        khoa = [col_country, col_iso3, col_date, "_year", "_month"]
-        rong = df.groupby(khoa + ["_source"])["generation_twh"].sum(min_count=1).unstack("_source")
+        # Loai cac nguon khong tinh vao phat dien noi dia theo cau_hinh.yaml
+        ban = ban[
+            ban["_source"].notna()
+            & (~ban["_source"].isin(self.nguon_khong_tinh_noi_dia))
+        ].copy()
+        if ban.empty:
+            raise LoiDuLieuRong(
+                "Khong con ban ghi phat dien noi dia hop le sau khi chuan hoa."
+            )
+
+        rong = (
+            ban.groupby(khoa + ["_source"], dropna=False)["generation_twh"]
+            .sum(min_count=1)
+            .unstack("_source")
+        )
         rong.columns.name = None
         rong = rong.reset_index()
 
         cot_nguon = [c for c in rong.columns if c not in khoa]
         return rong, cot_nguon
 
-    def _chuan_bi_df_thang(self, df: pd.DataFrame) -> tuple[pd.DataFrame, str, str, list[str]]:
-        """Kiểm tra cột, chuẩn hóa kiểu dữ liệu, thêm cột _year, _month.
-        Trả về (df, tên cột country, tên cột iso3, danh sách cột nguồn điện)."""
+    def _chuan_bi_df_thang(
+        self,
+        df: pd.DataFrame | None,
+    ) -> tuple[pd.DataFrame, str, str, list[str]]:
+        """Kiem tra cot, chuan hoa kieu, them _year/_month va chuyen dang rong."""
         if df is None or df.empty:
-            raise ValueError("DataFrame đầu vào rỗng hoặc không hợp lệ.")
+            raise LoiDuLieuRong("DataFrame thang dau vao rong hoac khong hop le.")
 
-        col_country = self._tim_cot(df, ["Country", "country", "Area", "country_name"], "tên quốc gia")
-        col_iso3 = self._tim_cot(df, ["ISO 3 code", "iso3", "countryiso3code", "Country Code"], "mã ISO3")
-        col_date = self._tim_cot(df, ["Date", "date"], "ngày/tháng")
+        col_country = self._tim_cot(
+            df, ["Country", "country", "Area", "country_name"], "ten quoc gia"
+        )
+        col_iso3 = self._tim_cot(
+            df, ["ISO 3 code", "iso3", "countryiso3code", "Country Code"], "ma ISO3"
+        )
+        col_date = self._tim_cot(df, ["Date", "date"], "ngay/thang")
 
-        out = df.copy()  # không sửa DataFrame gốc
+        out = df.copy()
         out[col_country] = out[col_country].astype("string").str.strip()
         out[col_iso3] = out[col_iso3].astype("string").str.strip().str.upper()
-        out[col_date] = pd.to_datetime(out[col_date], errors="coerce")
+        out[col_date] = pd.to_datetime(out[col_date], format="mixed", errors="coerce")
 
         if out[col_date].isna().any():
-            raise ValueError(f"Cột '{col_date}' chứa giá trị ngày tháng không hợp lệ.")
+            raise LoiDinhDangDuLieu(
+                f"Cot '{col_date}' chua gia tri ngay thang khong hop le."
+            )
 
-        out["_year"] = out[col_date].dt.year
-        out["_month"] = out[col_date].dt.month
+        out["_year"] = out[col_date].dt.year.astype(int)
+        out["_month"] = out[col_date].dt.month.astype(int)
 
         if "source" in out.columns and "generation_twh" in out.columns:
-            out, cot_nguon = self._chuyen_sang_dang_rong(out, col_country, col_iso3, col_date)
+            khoa = [col_country, col_iso3, col_date, "_year", "_month"]
+            out, cot_nguon = self._chuyen_sang_dang_rong(out, khoa=khoa)
         else:
             cot_nguon = self._lay_cot_nguon(out)
             if not cot_nguon:
-                raise ValueError("Không tìm thấy cột sản lượng điện hợp lệ trong dữ liệu tháng.")
+                raise LoiThieuCot(
+                    "Khong tim thay cot san luong dien hop le trong du lieu thang."
+                )
             for c in cot_nguon:
                 out[c] = pd.to_numeric(out[c], errors="coerce")
 
-        # Mỗi (quốc gia, năm, tháng) chỉ được có một dòng, nếu không sẽ bị cộng đôi
         if out.duplicated(subset=[col_iso3, "_year", "_month"]).any():
-            raise ValueError("Phát hiện bản ghi trùng khóa (ISO 3 code, Year, Month) trong dữ liệu tháng.")
+            raise LoiDinhDangDuLieu(
+                "Phat hien ban ghi trung khoa (ISO 3 code, Year, Month)."
+            )
 
         return out, col_country, col_iso3, cot_nguon
 
+    def _chuan_bi_df_nam(self, df: pd.DataFrame | None) -> pd.DataFrame:
+        """Chuan hoa bang Ember Yearly dang dai (tu lam_sach) hoac dang rong."""
+        if df is None or df.empty:
+            raise LoiDuLieuRong("DataFrame nam dau vao rong hoac khong hop le.")
+
+        col_iso3 = self._tim_cot(
+            df, ["ISO 3 code", "iso3", "countryiso3code", "Country Code"], "ma ISO3"
+        )
+        col_year = self._tim_cot(df, ["Year", "year"], "nam")
+        col_country = next(
+            (
+                c
+                for c in ("Country", "country", "Area", "country_name")
+                if c in df.columns
+            ),
+            None,
+        )
+
+        out = df.copy()
+        if col_country is not None:
+            out[col_country] = out[col_country].astype("string").str.strip()
+        out[col_iso3] = out[col_iso3].astype("string").str.strip().str.upper()
+        nam_so = pd.to_numeric(out[col_year], errors="coerce")
+        if nam_so.isna().any():
+            raise LoiDinhDangDuLieu(
+                f"Cot '{col_year}' chua gia tri nam khong hop le."
+            )
+        out["Year"] = nam_so.astype(int)
+
+        if "source" in out.columns and "generation_twh" in out.columns:
+            khoa = (
+                [col_country, col_iso3, "Year"]
+                if col_country is not None
+                else [col_iso3, "Year"]
+            )
+            out, _ = self._chuyen_sang_dang_rong(out, khoa=khoa)
+        else:
+            cot_nguon = self._lay_cot_nguon(out)
+            if not cot_nguon:
+                raise LoiThieuCot(
+                    "Khong tim thay cot san luong dien hop le trong du lieu nam."
+                )
+            for c in cot_nguon:
+                out[c] = pd.to_numeric(out[c], errors="coerce")
+
+        if out.duplicated(subset=[col_iso3, "Year"]).any():
+            raise LoiDinhDangDuLieu(
+                "Phat hien ban ghi trung khoa (ISO 3 code, Year) trong du lieu nam."
+            )
+        return out.sort_values([col_iso3, "Year"]).reset_index(drop=True)
+
     # -----------------------------------------------------------------------
-    # Hàm 1: tổng hợp theo năm
+    # Ham 1: tong hop theo nam
     # -----------------------------------------------------------------------
-    def tong_hop_theo_nam(self, df_monthly: pd.DataFrame | None = None) -> pd.DataFrame:
-        """Cộng sản lượng các tháng thành sản lượng cả năm cho từng quốc gia."""
+    def tong_hop_theo_nam(
+        self,
+        df_monthly: pd.DataFrame | None = None,
+    ) -> pd.DataFrame:
+        """Cong san luong cac thang thanh san luong ca nam cho tung quoc gia.
+
+        Tham so:
+            df_monthly: Bang Ember Monthly sach; neu None dung self.df_monthly.
+
+        Tra ve:
+            DataFrame dang rong theo tung cap (ISO3, Year).
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong.
+            LoiThieuCot: Khi thieu cot bat buoc.
+            LoiDinhDangDuLieu: Khi ngay thang sai hoac trung khoa.
+        """
         nguon = self.df_monthly if df_monthly is None else df_monthly
         df, col_country, col_iso3, cot_nguon = self._chuan_bi_df_thang(nguon)
 
         ket_qua = (
             df.groupby([col_country, col_iso3, "_year"], dropna=False)[cot_nguon]
-            .sum(min_count=1)  # cả năm không có số liệu nào -> NaN, không phải 0
+            .sum(min_count=1)
             .reset_index()
             .rename(columns={"_year": "Year"})
         )
-
         if ket_qua.duplicated(subset=[col_iso3, "Year"]).any():
-            raise ValueError("Kết quả tổng hợp theo năm bị trùng khóa (ISO 3 code, Year).")
-
+            raise LoiDinhDangDuLieu(
+                "Ket qua tong hop theo nam bi trung khoa (ISO 3 code, Year)."
+            )
+        NHAT_KY.info(
+            "Tong hop theo nam xong: %d dong vao -> %d dong ra.",
+            len(df),
+            len(ket_qua),
+        )
         return ket_qua.sort_values([col_iso3, "Year"]).reset_index(drop=True)
 
     # -----------------------------------------------------------------------
-    # Hàm 2: tổng hợp theo mùa
+    # Ham 2: tong hop theo mua
     # -----------------------------------------------------------------------
-    def tong_hop_theo_mua(self, df_monthly: pd.DataFrame | None = None) -> pd.DataFrame:
-        """Cộng sản lượng theo mùa, kèm cột cho biết mùa đó có đủ số tháng hay không."""
+    def tong_hop_theo_mua(
+        self,
+        df_monthly: pd.DataFrame | None = None,
+    ) -> pd.DataFrame:
+        """Cong san luong theo mua, kem cot cho biet mua co du so thang khong.
+
+        Tham so:
+            df_monthly: Bang Ember Monthly sach; neu None dung self.df_monthly.
+
+        Tra ve:
+            DataFrame dang rong theo (ISO3, Year, Season) kem cot mua_day_du.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong.
+            LoiThieuCot: Khi thieu cot bat buoc.
+            LoiDinhDangDuLieu: Khi thang chua co trong cau hinh mua hoac trung khoa.
+        """
         if not self.quy_uoc_mua:
-            raise ValueError("Quy ước phân chia mùa ('phan_tich.mua') chưa được cấu hình.")
+            raise LoiDinhDangDuLieu(
+                "Quy uoc phan chia mua ('phan_tich.mua') chua duoc cau hinh."
+            )
 
         nguon = self.df_monthly if df_monthly is None else df_monthly
         df, col_country, col_iso3, cot_nguon = self._chuan_bi_df_thang(nguon)
 
         thang_chua_dinh_nghia = sorted(set(df["_month"]) - set(self.quy_uoc_mua))
         if thang_chua_dinh_nghia:
-            raise ValueError(f"Có tháng chưa được định nghĩa trong cấu hình mùa: {thang_chua_dinh_nghia}")
+            raise LoiDinhDangDuLieu(
+                f"Co thang chua duoc dinh nghia trong cau hinh mua: "
+                f"{thang_chua_dinh_nghia}."
+            )
 
         df["Season"] = df["_month"].map(self.quy_uoc_mua)
-        # Quy tắc gán năm: dùng năm dương lịch của tháng (tháng 12 thuộc Winter của chính năm đó)
         df["Year"] = df["_year"]
 
         nhom = df.groupby([col_country, col_iso3, "Year", "Season"], dropna=False)
@@ -202,77 +576,150 @@ class TongHopDienGdp:
         ket_qua = ket_qua.reset_index()
 
         ket_qua["so_thang_ky_vong"] = ket_qua["Season"].map(self.so_thang_moi_mua)
-        ket_qua["mua_day_du"] = ket_qua["so_thang_co_du_lieu"] >= ket_qua["so_thang_ky_vong"]
+        ket_qua["mua_day_du"] = (
+            ket_qua["so_thang_co_du_lieu"] >= ket_qua["so_thang_ky_vong"]
+        )
 
         if ket_qua.duplicated(subset=[col_iso3, "Year", "Season"]).any():
-            raise ValueError("Kết quả tổng hợp theo mùa bị trùng khóa (ISO 3 code, Year, Season).")
-
+            raise LoiDinhDangDuLieu(
+                "Ket qua tong hop theo mua bi trung khoa (ISO 3 code, Year, Season)."
+            )
+        NHAT_KY.info(
+            "Tong hop theo mua xong: %d dong vao -> %d dong ra.",
+            len(df),
+            len(ket_qua),
+        )
         return ket_qua.sort_values([col_iso3, "Year", "Season"]).reset_index(drop=True)
 
     # -----------------------------------------------------------------------
-    # Hàm 3: tính tỷ trọng các nguồn điện
+    # Ham 3: tinh ty trong cac nguon dien
     # -----------------------------------------------------------------------
     def _ten_chuan(self, ten_cot: str) -> str:
-        """Đưa tên cột về tên nguồn chuẩn. Ví dụ 'Onshore Wind Generation' -> 'wind'."""
+        """Dua ten cot ve ten nguon chuan, vd 'Onshore Wind Generation' -> 'wind'."""
         ten = str(ten_cot).strip().lower()
         for hau_to in (" generation", "_generation", "_twh"):
             ten = ten.removesuffix(hau_to)
         return self.chuan_hoa_nguon.get(ten, ten)
 
-    def _tim_cot_nguon(self, df: pd.DataFrame, danh_sach_nguon: list[str]) -> list[str]:
-        """Tìm các cột của df thuộc danh sách nguồn (ví dụ danh sách nguồn tái tạo)."""
+    def _tim_cot_nguon(
+        self,
+        df: pd.DataFrame,
+        danh_sach_nguon: list[str],
+    ) -> list[str]:
+        """Tim cac cot san luong cua df thuoc danh sach nguon chi dinh."""
         can_tim = {str(n).strip().lower() for n in danh_sach_nguon}
-        return [c for c in df.columns if self._ten_chuan(c) in can_tim]
+        ket_qua: list[str] = []
+        for col in df.columns:
+            ten_thap = str(col).strip().lower()
+            if ten_thap in self.cot_khong_phai_nguon or ten_thap.endswith("share"):
+                continue
+            if self._ten_chuan(col) in can_tim:
+                ket_qua.append(col)
+        return ket_qua
 
     def tinh_ty_trong(self, df: pd.DataFrame | None = None) -> pd.DataFrame:
-        """Thêm các cột: sản lượng tái tạo, hóa thạch, tổng, và các tỷ trọng (đơn vị %)."""
+        """Them cac cot san luong tai tao, hoa thach, tong noi dia va ty trong (%).
+
+        Mau so 'Total Generation' gom du cac nguon phat noi dia theo cau_hinh.yaml
+        (nguon_tai_tao + nguon_hoa_thach + nguon_hat_nhan), loai tru cac nguon
+        trong phan_tich.nguon_khong_tinh_noi_dia. Giu NaN cho nguon/nhom bi thieu.
+
+        Tham so:
+            df: Bang dang rong hoac dang dai; neu None dung self.df_yearly.
+
+        Tra ve:
+            DataFrame moi co them Renewable/Fossil/Total Generation va cac cot Share.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong.
+            LoiThieuCot: Khi khong tim thay cot san luong nguon phat hop le.
+        """
         base_df = self.df_yearly if df is None else df
         if base_df is None or base_df.empty:
-            raise ValueError("DataFrame đầu vào cho tính tỷ trọng đang rỗng.")
+            raise LoiDuLieuRong("DataFrame dau vao cho tinh ty trong dang rong.")
 
-        out = base_df.copy()
+        if "source" in base_df.columns and "generation_twh" in base_df.columns:
+            out = self._chuan_bi_df_nam(base_df)
+        else:
+            out = base_df.copy()
 
         cot_tai_tao = self._tim_cot_nguon(out, self.nguon_tai_tao)
         cot_hoa_thach = self._tim_cot_nguon(out, self.nguon_hoa_thach)
-        if not cot_tai_tao and not cot_hoa_thach:
-            raise ValueError("Không tìm thấy cột sản lượng thành phần thuộc nhóm tái tạo hoặc hóa thạch.")
+        nguon_cha_hoa_thach = [
+            cha
+            for cha, con in self.nguon_tong_hop_trung.items()
+            if any(c in self.nguon_hoa_thach for c in con)
+            and cha not in self.nguon_hoa_thach
+        ]
+        cot_fossil_gop = self._tim_cot_nguon(out, nguon_cha_hoa_thach)
+        cot_hat_nhan = self._tim_cot_nguon(out, self.nguon_hat_nhan)
 
-        cot_thanh_phan = cot_tai_tao + cot_hoa_thach
-        out[cot_thanh_phan] = out[cot_thanh_phan].apply(pd.to_numeric, errors="coerce")
+        if not cot_tai_tao and not cot_hoa_thach and not cot_fossil_gop:
+            raise LoiThieuCot(
+                "Khong tim thay cot san luong thanh phan thuoc nhom tai tao "
+                "hoac hoa thach."
+            )
 
-        # Chỉ cộng từ các cột thành phần nên không bị cộng trùng với cột tổng hợp
-        out["Renewable Generation"] = tinh_tong(out, cot_tai_tao)
-        out["Fossil Generation"] = tinh_tong(out, cot_hoa_thach)
-        out["Total Generation"] = tinh_tong(out, cot_thanh_phan)
+        cot_can_ep = list(
+            dict.fromkeys(cot_tai_tao + cot_hoa_thach + cot_fossil_gop + cot_hat_nhan)
+        )
+        out[cot_can_ep] = out[cot_can_ep].apply(pd.to_numeric, errors="coerce")
 
-        # Mọi tỷ trọng đều dùng chung một mẫu số: Total Generation
-        tong = out["Total Generation"]
+        fossil_tp = tinh_tong(out, cot_hoa_thach)
+        if cot_fossil_gop:
+            fossil_tong = fossil_tp.combine_first(tinh_tong(out, cot_fossil_gop))
+        else:
+            fossil_tong = fossil_tp
+
+        tai_tao_tong = tinh_tong(out, cot_tai_tao)
+        hat_nhan_tong = tinh_tong(out, cot_hat_nhan)
+
+        # Mau so chung: tong phat dien noi dia (tai tao + hoa thach + hat nhan)
+        tong = pd.DataFrame(
+            {"re": tai_tao_tong, "fo": fossil_tong, "nu": hat_nhan_tong}
+        ).sum(axis=1, min_count=1)
+
+        out["Renewable Generation"] = tai_tao_tong
+        out["Fossil Generation"] = fossil_tong
+        out["Total Generation"] = tong
+
         out["Renewable Share"] = chia_phan_tram(out["Renewable Generation"], tong)
         out["Fossil Share"] = chia_phan_tram(out["Fossil Generation"], tong)
 
-        # Tỷ trọng từng nguồn chính (hydro, wind, solar, ...); 'fossil' đã tính ở trên
         for nguon in self.nguon_chinh:
-            if str(nguon).strip().lower() == "fossil":
+            ten_ng = str(nguon).strip().lower()
+            if ten_ng in nguon_cha_hoa_thach:
                 continue
-            cot = self._tim_cot_nguon(out, [nguon])
+            cot = self._tim_cot_nguon(out, [ten_ng])
             if cot:
-                out[f"{str(nguon).capitalize()} Share"] = chia_phan_tram(tinh_tong(out, cot), tong)
+                out[f"{ten_ng.capitalize()} Share"] = chia_phan_tram(
+                    tinh_tong(out, cot), tong
+                )
 
         return out
 
     # -----------------------------------------------------------------------
-    # Hàm 4: ghép GDP của World Bank
+    # Ham 4: ghep GDP cua World Bank
     # -----------------------------------------------------------------------
     @staticmethod
-    def _them_khoa(df: pd.DataFrame, cot_iso: str, cot_nam: str, ten_nguon: str) -> pd.DataFrame:
-        """Thêm hai cột khóa chuẩn hóa (_iso3, _nam) và kiểm tra khóa hợp lệ, không trùng."""
+    def _them_khoa(
+        df: pd.DataFrame,
+        cot_iso: str,
+        cot_nam: str,
+        ten_nguon: str,
+    ) -> pd.DataFrame:
+        """Them hai cot khoa chuan hoa (_iso3, _nam) va kiem tra khong trung lap."""
         df["_iso3"] = df[cot_iso].astype("string").str.strip().str.upper()
-        df["_nam"] = pd.to_numeric(df[cot_nam], errors="coerce").astype("Int64")
-
-        if df["_nam"].isna().any():
-            raise ValueError(f"Cột năm trong dữ liệu {ten_nguon} có giá trị không hợp lệ.")
+        nam_so = pd.to_numeric(df[cot_nam], errors="coerce")
+        if nam_so.isna().any():
+            raise LoiDinhDangDuLieu(
+                f"Cot nam trong du lieu {ten_nguon} co gia tri khong hop le."
+            )
+        df["_nam"] = nam_so.astype("Int64")
         if df.duplicated(subset=["_iso3", "_nam"]).any():
-            raise ValueError(f"Khóa (ISO3, năm) trong dữ liệu {ten_nguon} bị trùng lặp.")
+            raise LoiDinhDangDuLieu(
+                f"Khoa (ISO3, nam) trong du lieu {ten_nguon} bi trung lap."
+            )
         return df
 
     def hop_nhat_gdp(
@@ -280,54 +727,98 @@ class TongHopDienGdp:
         df_ember: pd.DataFrame | None = None,
         df_world_bank: pd.DataFrame | None = None,
     ) -> pd.DataFrame:
-        """Left join dữ liệu Ember với GDP bình quân đầu người PPP của World Bank."""
+        """Left join du lieu Ember voi chi so GDP PPP (world_bank_api.chi_so) va gdp_tier.
+
+        Tham so:
+            df_ember: Bang Ember da tong hop/tinh ty trong; None dung self.df_yearly.
+            df_world_bank: Bang World Bank sach; None dung self.df_world_bank.
+
+        Tra ve:
+            DataFrame da ghep cot chi so GDP theo cau_hinh.yaml va gdp_tier (neu co).
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang Ember hoac World Bank rong.
+            LoiThieuCot: Khi thieu cot khoa ISO3, nam hoac GDP.
+            LoiDinhDangDuLieu: Khi trung khoa hoac so ban ghi thay doi sau ghep.
+        """
         ember = self.df_yearly if df_ember is None else df_ember
         wb = self.df_world_bank if df_world_bank is None else df_world_bank
 
         if ember is None or ember.empty:
-            raise ValueError("DataFrame Ember đầu vào rỗng.")
+            raise LoiDuLieuRong("DataFrame Ember dau vao rong.")
         if wb is None or wb.empty:
-            raise ValueError("DataFrame World Bank đầu vào rỗng.")
+            raise LoiDuLieuRong("DataFrame World Bank dau vao rong.")
 
-        ember, wb = ember.copy(), wb.copy()  # không sửa DataFrame gốc
+        ember, wb = ember.copy(), wb.copy()
 
-        cot_iso_e = self._tim_cot(ember, ["ISO 3 code", "iso3"], "ISO3 của Ember")
-        cot_nam_e = self._tim_cot(ember, ["Year", "year"], "Year của Ember")
-        cot_iso_w = self._tim_cot(wb, ["countryiso3code", "ISO 3 code", "iso3", "Country Code"], "ISO3 của World Bank")
-        cot_nam_w = self._tim_cot(wb, ["date", "Year", "year"], "năm của World Bank")
-        cot_gdp = self._tim_cot(wb, ["NY.GDP.PCAP.PP.KD", "value", "gdp_per_capita_ppp_2021"], "GDP bình quân đầu người PPP")
+        cot_iso_e = self._tim_cot(ember, ["ISO 3 code", "iso3"], "ISO3 cua Ember")
+        cot_nam_e = self._tim_cot(ember, ["Year", "year"], "Year cua Ember")
+        cot_iso_w = self._tim_cot(
+            wb,
+            ["countryiso3code", "ISO 3 code", "iso3", "Country Code"],
+            "ISO3 cua World Bank",
+        )
+        cot_nam_w = self._tim_cot(wb, ["date", "Year", "year"], "nam cua World Bank")
+        cot_gdp = self._tim_cot(
+            wb,
+            [self.chi_so_gdp, "value", "gdp_per_capita_ppp_2021"],
+            "GDP binh quan dau nguoi PPP",
+        )
 
         ember = self._them_khoa(ember, cot_iso_e, cot_nam_e, "Ember")
         wb = self._them_khoa(wb, cot_iso_w, cot_nam_w, "World Bank")
-        wb["NY.GDP.PCAP.PP.KD"] = pd.to_numeric(wb[cot_gdp], errors="coerce")
+        wb[self.chi_so_gdp] = pd.to_numeric(wb[cot_gdp], errors="coerce")
 
-        # Left join: giữ nguyên mọi dòng Ember, thiếu GDP thì để NaN (không điền, không xóa)
+        cot_ghep = ["_iso3", "_nam", self.chi_so_gdp]
+        if "gdp_tier" in wb.columns:
+            cot_ghep.append("gdp_tier")
+
+        for cot_trung in (self.chi_so_gdp, "gdp_tier"):
+            if cot_trung in ember.columns and cot_trung in cot_ghep:
+                ember = ember.drop(columns=[cot_trung])
+
         ket_qua = ember.merge(
-            wb[["_iso3", "_nam", "NY.GDP.PCAP.PP.KD"]],
+            wb[cot_ghep],
             on=["_iso3", "_nam"],
             how="left",
             validate="one_to_one",
         )
-
         if len(ket_qua) != len(ember):
-            raise ValueError(f"Số bản ghi thay đổi sau khi hợp nhất ({len(ember)} -> {len(ket_qua)}).")
+            raise LoiDinhDangDuLieu(
+                f"So ban ghi thay doi sau khi hop nhat ({len(ember)} -> {len(ket_qua)})."
+            )
 
+        so_thieu = int(ket_qua[self.chi_so_gdp].isna().sum())
+        NHAT_KY.info(
+            "Hop nhat GDP xong: vao=%d, khop=%d, thieu_gdp=%d.",
+            len(ember),
+            len(ember) - so_thieu,
+            so_thieu,
+        )
         return ket_qua.drop(columns=["_iso3", "_nam"]).reset_index(drop=True)
 
     # -----------------------------------------------------------------------
-    # Chạy toàn bộ quy trình
+    # Chay toan bo quy trinh
     # -----------------------------------------------------------------------
     def tong_hop(self, tu_du_lieu_thang: bool = True) -> pd.DataFrame:
-        """Chạy lần lượt: tổng hợp theo năm -> tính tỷ trọng -> ghép GDP.
+        """Chay lan luot: tong hop/chuan bi theo nam -> tinh ty trong -> ghep GDP.
 
-        tu_du_lieu_thang=True : tổng hợp từ df_monthly lên năm (bước 1 chạy).
-        tu_du_lieu_thang=False: dùng luôn df_yearly đã có sẵn (bỏ qua bước 1).
-        Trả về df_merged.
+        Tham so:
+            tu_du_lieu_thang: True de tong hop tu df_monthly len nam;
+                False de dung truc tiep df_yearly (ho tro ca dang dai va dang rong).
+
+        Tra ve:
+            DataFrame df_merged da tinh ty trong va ghep GDP/gdp_tier.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi du lieu dau vao rong.
+            LoiThieuCot: Khi thieu cot bat buoc.
+            LoiDinhDangDuLieu: Khi du lieu sai dinh dang hoac trung khoa.
         """
         if tu_du_lieu_thang:
             df_nam = self.tong_hop_theo_nam()
         else:
-            df_nam = self.df_yearly
+            df_nam = self._chuan_bi_df_nam(self.df_yearly)
 
         df_chi_tieu = self.tinh_ty_trong(df_nam)
         return self.hop_nhat_gdp(df_chi_tieu)

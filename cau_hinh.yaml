@@ -12,10 +12,18 @@ duong_dan:
 tep_du_lieu:
   san_luong_dien_theo_thang: "release_generation_monthly_lower.csv"
   san_luong_dien_theo_nam: "release_generation_yearly_lower.csv"
+  ember_thang_sach: "ember_monthly_clean.csv"
+  ember_nam_sach: "ember_yearly_clean.csv"
+  world_bank_sach: "world_bank_clean.csv"
+
+tham_so:
+  encoding: "utf-8"
 
 doc_du_lieu:
   ember_area_type_giu: "Country or economy"
   ember_chi_lay_nguon_thanh_phan: true
+  ember_nguon_tong_hop_giu_lai:
+    - "hard coal"
 
 world_bank_api:
   url_goc: "https://api.worldbank.org/v2/country/all/indicator/NY.GDP.PCAP.PP.KD"
@@ -66,14 +74,60 @@ cot:
     - "season"
     - "source"
     - "generation_twh"
+  ember_nam_dau_ra:
+    - "country"
+    - "iso3"
+    - "year"
+    - "source"
+    - "generation_twh"
+  world_bank_dau_ra:
+    - "country"
+    - "iso3"
+    - "year"
+    - "gdp_per_capita_ppp_2021"
+    - "gdp_tier"
+  khong_phai_nguon:
+    - "year"
+    - "month"
+    - "season"
+    - "value"
+    - "date"
+    - "ny.gdp.pcap.pp.kd"
+    - "gdp_per_capita_ppp_2021"
+    - "gdp_tier"
+    - "net_imports"
+    - "so_thang_co_du_lieu"
+    - "so_thang_ky_vong"
+    - "mua_day_du"
+    - "renewable generation"
+    - "fossil generation"
+    - "total generation"
 
 phan_tich:
   nam_bat_dau: 2000
   nam_bat_dau_theo_thang: 2010
   nam_ket_thuc: 2025
+  nguong_lech_twh: 0.05
+  iqr_he_so: 1.5
   nguon_tai_tao: ["hydro", "wind", "solar", "bioenergy", "other_renewables"]
   nguon_hoa_thach: ["coal", "gas", "other_fossil"]
+  nguon_hat_nhan: ["nuclear"]
   nguon_chinh: ["hydro", "wind", "solar", "fossil"]
+  nguon_khong_tinh_noi_dia:
+    - "net_imports"
+    - "net imports"
+    - "total generation"
+    - "total_generation"
+    - "demand"
+    - "clean"
+    - "renewables"
+    - "thermal"
+    - "wind and solar"
+    - "hydro, bioenergy and other renewables"
+  nguon_tong_hop_trung:
+    wind: ["onshore wind", "offshore wind"]
+    coal: ["lignite", "hard coal"]
+    fossil: ["lignite", "hard coal", "coal", "gas", "other fossil"]
   chuan_hoa_nguon:
     hydro: "hydro"
     "onshore wind": "wind"
@@ -92,6 +146,7 @@ phan_tich:
     "net imports": "net_imports"
   nhom_gdp:
     phuong_phap: "quartile"
+    so_nhom: 4
     nhan: ["Q1_thap", "Q2_trung_binh_thap", "Q3_trung_binh_cao", "Q4_cao"]
   mua:
     "12": "Winter"
