@@ -1,4 +1,9 @@
-"""Lop tong hop san luong dien theo nam, theo mua, tinh ty trong va ghep GDP."""
+"""Lop tong hop san luong dien theo nam, theo mua, tinh ty trong, ghep GDP
+va doi chieu Monthly - Yearly.
+
+Quy uoc: phan phu thuoc cau hinh/trang thai nam trong TongHopDienGdp; cac ham thuan
+(tinh_tong, chia_phan_tram, tinh_chenh_lech, thong_ke_chenh_lech) la ham cap module.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +24,12 @@ from .lop_co_so import (
 NHAT_KY = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DUONG_DAN_CAU_HINH_MAC_DINH = PROJECT_ROOT/"cau_hinh.yaml"
+
+SO_THANG_MOT_NAM = 12
+COT_ISO3_UNG_VIEN = ["ISO 3 code", "iso3", "countryiso3code", "Country Code"]
+COT_NAM_UNG_VIEN = ["Year", "year"]
+COT_QUOC_GIA_UNG_VIEN = ["Country", "country", "Area", "country_name"]
+COT_KHOA_DOI_CHIEU = ["iso3", "year", "source"]
 
 def tai_cau_hinh(
     duong_dan: str | Path = DUONG_DAN_CAU_HINH_MAC_DINH,
@@ -74,6 +85,147 @@ def chia_phan_tram(tu_so: pd.Series, mau_so: pd.Series) -> pd.Series:
     ket_qua = np.full(len(tu), np.nan, dtype=float)
     np.divide(tu, mau, out=ket_qua, where=hop_le)
     return pd.Series(ket_qua * 100.0, index=tu_so.index, dtype=float)
+
+
+# ---------------------------------------------------------------------------
+# Ham thuan: chenh lech Monthly - Yearly (nhan bang tu doi_chieu_monthly_yearly)
+# ---------------------------------------------------------------------------
+def tinh_chenh_lech(
+    df_doi_chieu: pd.DataFrame,
+    chi_nam_day_du: bool = True,
+) -> pd.DataFrame:
+    """Them chenh lech tuyet doi (TWh) va tuong doi (%) giua Monthly va Yearly.
+
+    Chenh lech = Monthly - Yearly (duong: Monthly cao hon Yearly). Chenh lech
+    tuong doi = chenh lech / |Yearly| * 100; neu Yearly = 0 thi chi tinh 0%
+    khi hai ben cung bang 0, con lai la NaN.
+
+    Tham so:
+        df_doi_chieu: Ket qua doi_chieu_monthly_yearly().
+        chi_nam_day_du: True (mac dinh) chi tinh chenh lech cho nam Monthly
+            co du 12 thang; nam thieu thang de NaN de khong lam sai lech
+            thong ke. False de tinh cho moi dong co du hai gia tri.
+
+    Tra ve:
+        DataFrame moi co them chenh_lech_twh, chenh_lech_pct, so_sanh_hop_le.
+
+    Ngoai le:
+        LoiDuLieuRong: Khi bang dau vao rong.
+        LoiThieuCot: Khi thieu cot monthly_twh, yearly_twh, day_du_12_thang.
+    """
+    if df_doi_chieu is None or df_doi_chieu.empty:
+        raise LoiDuLieuRong("Bang doi chieu dau vao dang rong.")
+    cot_can = {"monthly_twh", "yearly_twh", "day_du_12_thang"}
+    cot_thieu = cot_can - set(df_doi_chieu.columns)
+    if cot_thieu:
+        raise LoiThieuCot(
+            f"Bang doi chieu thieu cot: {', '.join(sorted(cot_thieu))}."
+        )
+
+    out = df_doi_chieu.copy()
+    monthly = pd.to_numeric(out["monthly_twh"], errors="coerce")
+    yearly = pd.to_numeric(out["yearly_twh"], errors="coerce")
+
+    hop_le = monthly.notna() & yearly.notna()
+    if chi_nam_day_du:
+        hop_le &= out["day_du_12_thang"].astype(bool)
+
+    chenh_lech = (monthly - yearly).where(hop_le)
+    phan_tram = chia_phan_tram(chenh_lech, yearly.abs())
+    hai_ben_bang_0 = hop_le & (monthly == 0) & (yearly == 0)
+    phan_tram = phan_tram.mask(hai_ben_bang_0, 0.0)
+
+    out["chenh_lech_twh"] = chenh_lech
+    out["chenh_lech_pct"] = phan_tram
+    out["so_sanh_hop_le"] = hop_le
+    return out
+
+
+def thong_ke_chenh_lech(
+    df_chenh_lech: pd.DataFrame,
+    nguong_pct: float = 5.0,
+) -> dict[str, pd.DataFrame]:
+    """Thong ke chenh lech theo nguon dien, quoc gia va nam.
+
+    Chi dung cac dong so_sanh_hop_le = True. Moi bang thong ke gom: so_quan_sat,
+    chenh_lech_tb_twh (co dau, the hien xu huong lech), mae_twh (trung binh
+    tri tuyet doi), chenh_lech_max_twh, chenh_lech_tb_pct (co dau), mape_pct,
+    chenh_lech_trung_vi_pct, chenh_lech_max_pct, so_vuot_nguong,
+    ty_le_vuot_nguong_pct va so_khong_xac_dinh_pct.
+
+    Dong co Yearly = 0 nhung Monthly khac 0 khong co chenh lech % (mau so bang 0):
+    chung van duoc tinh vao so_quan_sat va cac cot TWh, nhung khong vao cac cot %
+    ma duoc dem rieng o so_khong_xac_dinh_pct de khong bi bo sot am tham.
+    ty_le_vuot_nguong_pct chi tinh tren cac dong xac dinh duoc %.
+
+    Tham so:
+        df_chenh_lech: Ket qua tinh_chenh_lech().
+        nguong_pct: Nguong |chenh lech %| de dem quan sat bat thuong.
+
+    Tra ve:
+        Tu dien gom 'theo_nguon', 'theo_quoc_gia', 'theo_nam'.
+
+    Ngoai le:
+        LoiDuLieuRong: Khi bang dau vao rong hoac khong co dong hop le.
+        LoiThieuCot: Khi chua chay tinh_chenh_lech().
+    """
+    if df_chenh_lech is None or df_chenh_lech.empty:
+        raise LoiDuLieuRong("Bang chenh lech dau vao dang rong.")
+    cot_can = {
+        "source",
+        "iso3",
+        "year",
+        "chenh_lech_twh",
+        "chenh_lech_pct",
+        "so_sanh_hop_le",
+    }
+    cot_thieu = cot_can - set(df_chenh_lech.columns)
+    if cot_thieu:
+        raise LoiThieuCot(
+            f"Bang chenh lech thieu cot: {', '.join(sorted(cot_thieu))}. "
+            "Hay chay tinh_chenh_lech() truoc."
+        )
+
+    du_lieu = df_chenh_lech[df_chenh_lech["so_sanh_hop_le"].astype(bool)].copy()
+    if du_lieu.empty:
+        raise LoiDuLieuRong(
+            "Khong co dong so sanh hop le de thong ke (kiem tra so thang "
+            "va du lieu Yearly)."
+        )
+    du_lieu["_abs_twh"] = du_lieu["chenh_lech_twh"].abs()
+    du_lieu["_abs_pct"] = du_lieu["chenh_lech_pct"].abs()
+    du_lieu["_co_pct"] = du_lieu["_abs_pct"].notna().astype(int)
+    du_lieu["_vuot"] = (du_lieu["_abs_pct"] > nguong_pct).astype(int)
+
+    def thong_ke(khoa: list[str]) -> pd.DataFrame:
+        kq = du_lieu.groupby(khoa, dropna=False).agg(
+            so_quan_sat=("chenh_lech_twh", "size"),
+            so_co_pct=("_co_pct", "sum"),
+            chenh_lech_tb_twh=("chenh_lech_twh", "mean"),
+            mae_twh=("_abs_twh", "mean"),
+            chenh_lech_max_twh=("_abs_twh", "max"),
+            chenh_lech_tb_pct=("chenh_lech_pct", "mean"),
+            mape_pct=("_abs_pct", "mean"),
+            chenh_lech_trung_vi_pct=("_abs_pct", "median"),
+            chenh_lech_max_pct=("_abs_pct", "max"),
+            so_vuot_nguong=("_vuot", "sum"),
+        )
+        kq["so_khong_xac_dinh_pct"] = kq["so_quan_sat"] - kq["so_co_pct"]
+        kq["ty_le_vuot_nguong_pct"] = (
+            kq["so_vuot_nguong"] / kq["so_co_pct"].where(kq["so_co_pct"] > 0) * 100
+        )
+        return kq.drop(columns="so_co_pct").reset_index()
+
+    khoa_nuoc = ["country", "iso3"] if "country" in du_lieu.columns else ["iso3"]
+    return {
+        "theo_nguon": thong_ke(["source"])
+        .sort_values("mape_pct", ascending=False)
+        .reset_index(drop=True),
+        "theo_quoc_gia": thong_ke(khoa_nuoc)
+        .sort_values("mape_pct", ascending=False)
+        .reset_index(drop=True),
+        "theo_nam": thong_ke(["year"]).sort_values("year").reset_index(drop=True),
+    }
 
 
 class TongHopDienGdp:
@@ -796,6 +948,220 @@ class TongHopDienGdp:
             so_thieu,
         )
         return ket_qua.drop(columns=["_iso3", "_nam"]).reset_index(drop=True)
+
+    # -----------------------------------------------------------------------
+    # Ham 5-6: dem so thang va doi chieu Monthly (da gop nam) voi Yearly
+    # -----------------------------------------------------------------------
+    def dem_so_thang_theo_nam(
+        self,
+        df_monthly: pd.DataFrame | None = None,
+    ) -> pd.DataFrame:
+        """Dem so thang co du lieu cua tung nguon dien trong moi (ISO3, nam).
+
+        Ham nay bo sung cho tong_hop_theo_nam() (khong thay doi ham do): bang tong
+        hop theo nam khong cho biet moi nam co bao nhieu thang du lieu, nen khong
+        the biet mot nam chi co 8 thang hay du 12 thang. So thang duoc dem rieng
+        cho tung nguon (chi dem thang co gia tri, bo qua NaN).
+
+        Tham so:
+            df_monthly: Bang Ember Monthly sach; neu None dung self.df_monthly.
+
+        Tra ve:
+            DataFrame dang dai gom iso3, year, source, so_thang_co_du_lieu.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong.
+            LoiThieuCot: Khi thieu cot bat buoc.
+            LoiDinhDangDuLieu: Khi ngay thang sai hoac trung khoa.
+        """
+        nguon = self.df_monthly if df_monthly is None else df_monthly
+        df, _, col_iso3, cot_nguon = self._chuan_bi_df_thang(nguon)
+
+        dem = (
+            df.groupby([col_iso3, "_year"], dropna=False)[cot_nguon]
+            .count()
+            .reset_index()
+        )
+        dai = dem.melt(
+            id_vars=[col_iso3, "_year"],
+            value_vars=cot_nguon,
+            var_name="_ten_cot",
+            value_name="so_thang_co_du_lieu",
+        )
+        ket_qua = pd.DataFrame(
+            {
+                "iso3": dai[col_iso3].astype("string").str.strip().str.upper(),
+                "year": dai["_year"].astype(int),
+                "source": dai["_ten_cot"].map(self._ten_chuan).astype("string"),
+                "so_thang_co_du_lieu": dai["so_thang_co_du_lieu"].astype(int),
+            }
+        )
+        if ket_qua.duplicated(subset=COT_KHOA_DOI_CHIEU).any():
+            raise LoiDinhDangDuLieu(
+                "Dem so thang bi trung khoa (iso3, year, source)."
+            )
+        return ket_qua.sort_values(COT_KHOA_DOI_CHIEU).reset_index(drop=True)
+
+    def _sang_dang_dai_theo_nguon(
+        self,
+        df: pd.DataFrame | None,
+        ten_cot_gia_tri: str,
+        mo_ta: str,
+    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+        """Doi bang rong (moi nguon mot cot) sang dang dai (iso3, year, source).
+
+        Tra ve (bang dai, bang iso3 -> country hoac None neu khong co ten nuoc).
+        """
+        if df is None or df.empty:
+            raise LoiDuLieuRong(f"Bang {mo_ta} dau vao doi chieu dang rong.")
+
+        col_iso3 = self._tim_cot(df, COT_ISO3_UNG_VIEN, f"ma ISO3 cua {mo_ta}")
+        col_year = self._tim_cot(df, COT_NAM_UNG_VIEN, f"nam cua {mo_ta}")
+        col_country = next(
+            (c for c in COT_QUOC_GIA_UNG_VIEN if c in df.columns), None
+        )
+        cot_khoa = [c for c in (col_country, col_iso3, col_year) if c is not None]
+        cot_nguon = self._lay_cot_nguon(df.drop(columns=cot_khoa))
+        if not cot_nguon:
+            raise LoiThieuCot(
+                f"Khong tim thay cot san luong dien hop le trong bang {mo_ta}."
+            )
+
+        nam_so = pd.to_numeric(df[col_year], errors="coerce")
+        if nam_so.isna().any():
+            raise LoiDinhDangDuLieu(
+                f"Cot '{col_year}' cua bang {mo_ta} chua gia tri nam khong hop le."
+            )
+        iso3 = df[col_iso3].astype("string").str.strip().str.upper()
+
+        rong = df[cot_nguon].apply(pd.to_numeric, errors="coerce")
+        rong["_iso3"] = iso3.to_numpy()
+        rong["_nam"] = nam_so.astype(int).to_numpy()
+        dai = rong.melt(
+            id_vars=["_iso3", "_nam"],
+            value_vars=cot_nguon,
+            var_name="_ten_cot",
+            value_name=ten_cot_gia_tri,
+        )
+        ket_qua = pd.DataFrame(
+            {
+                "iso3": dai["_iso3"].astype("string"),
+                "year": dai["_nam"].astype(int),
+                "source": dai["_ten_cot"].map(self._ten_chuan).astype("string"),
+                ten_cot_gia_tri: dai[ten_cot_gia_tri].astype(float),
+            }
+        )
+        if ket_qua.duplicated(subset=COT_KHOA_DOI_CHIEU).any():
+            raise LoiDinhDangDuLieu(
+                f"Bang {mo_ta} bi trung khoa (iso3, year, source) sau khi chuan hoa "
+                "ten nguon."
+            )
+
+        bang_nuoc = None
+        if col_country is not None:
+            bang_nuoc = (
+                pd.DataFrame(
+                    {
+                        "iso3": iso3.to_numpy(),
+                        "country": df[col_country].astype("string").to_numpy(),
+                    }
+                )
+                .dropna(subset=["iso3"])
+                .drop_duplicates(subset="iso3")
+            )
+            bang_nuoc["iso3"] = bang_nuoc["iso3"].astype("string")
+        return ket_qua, bang_nuoc
+
+    def doi_chieu_monthly_yearly(
+        self,
+        df_monthly_nam: pd.DataFrame | None = None,
+        df_yearly: pd.DataFrame | None = None,
+        df_so_thang: pd.DataFrame | None = None,
+    ) -> pd.DataFrame:
+        """Doi chieu san luong Monthly (da gop nam) voi Yearly theo tung nguon dien.
+
+        Tham so:
+            df_monthly_nam: Ket qua tong_hop_theo_nam(); None thi tu goi ham do.
+            df_yearly: Bang Ember Yearly (dang dai hoac rong); None dung
+                self.df_yearly. Bang duoc chuan hoa bang _chuan_bi_df_nam().
+            df_so_thang: Ket qua dem_so_thang_theo_nam(); None thi tu tinh tu
+                self.df_monthly.
+
+        Tra ve:
+            DataFrame dang dai gom country (neu co), iso3, year, source,
+            monthly_twh, yearly_twh, so_thang_monthly, day_du_12_thang. Cac cap
+            chi co o mot trong hai nguon van duoc giu lai (gia tri phia kia la NaN).
+
+        Ngoai le:
+            LoiDuLieuRong: Khi mot trong cac bang dau vao rong.
+            LoiThieuCot: Khi thieu cot khoa/cot san luong hoac bang dem thang.
+            LoiDinhDangDuLieu: Khi nam khong hop le hoac trung khoa.
+        """
+        monthly_nam = (
+            self.tong_hop_theo_nam() if df_monthly_nam is None else df_monthly_nam
+        )
+        yearly = self._chuan_bi_df_nam(
+            self.df_yearly if df_yearly is None else df_yearly
+        )
+        so_thang = (
+            self.dem_so_thang_theo_nam() if df_so_thang is None else df_so_thang
+        )
+
+        cot_thieu = (set(COT_KHOA_DOI_CHIEU) | {"so_thang_co_du_lieu"}) - set(
+            so_thang.columns
+        )
+        if cot_thieu:
+            raise LoiThieuCot(
+                f"Bang dem so thang thieu cot: {', '.join(sorted(cot_thieu))}."
+            )
+
+        dai_m, nuoc_m = self._sang_dang_dai_theo_nguon(
+            monthly_nam, "monthly_twh", "Monthly"
+        )
+        dai_y, nuoc_y = self._sang_dang_dai_theo_nguon(yearly, "yearly_twh", "Yearly")
+
+        ket_qua = dai_m.merge(
+            dai_y, on=COT_KHOA_DOI_CHIEU, how="outer", validate="one_to_one"
+        )
+
+        dem = so_thang[COT_KHOA_DOI_CHIEU + ["so_thang_co_du_lieu"]].copy()
+        dem["iso3"] = dem["iso3"].astype("string")
+        dem["source"] = dem["source"].astype("string")
+        dem["year"] = dem["year"].astype(int)
+        ket_qua = ket_qua.merge(
+            dem, on=COT_KHOA_DOI_CHIEU, how="left", validate="one_to_one"
+        )
+        ket_qua["so_thang_monthly"] = (
+            ket_qua.pop("so_thang_co_du_lieu").fillna(0).astype(int)
+        )
+        ket_qua["day_du_12_thang"] = ket_qua["so_thang_monthly"] >= SO_THANG_MOT_NAM
+
+        bang_nuoc = [b for b in (nuoc_m, nuoc_y) if b is not None]
+        if bang_nuoc:
+            nuoc = pd.concat(bang_nuoc).drop_duplicates(subset="iso3")
+            ket_qua = ket_qua.merge(nuoc, on="iso3", how="left", validate="many_to_one")
+            ket_qua = ket_qua[
+                ["country"] + [c for c in ket_qua.columns if c != "country"]
+            ]
+
+        ket_qua = ket_qua.sort_values(COT_KHOA_DOI_CHIEU).reset_index(drop=True)
+        NHAT_KY.info(
+            "Doi chieu Monthly-Yearly xong: %d dong, %d dong chua du 12 thang.",
+            len(ket_qua),
+            int((~ket_qua["day_du_12_thang"]).sum()),
+        )
+
+
+        ket_qua["trang_thai_monthly"] = np.select([ket_qua["so_thang_monthly"].eq(0),
+                                                   ket_qua["so_thang_monthly"].between(1, 11),
+                                                   ket_qua["so_thang_monthly"].eq(12),
+                                                   ],
+                                                   ["khong_co_du_lieu",
+                                                    "du_lieu_chua_day_du",
+                                                    "du_12_thang",
+                                                    ],
+                                                    default="khong_xac_dinh",)
+        return ket_qua
 
     # -----------------------------------------------------------------------
     # Chay toan bo quy trinh
