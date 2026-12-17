@@ -1228,6 +1228,34 @@ class TongHopDienGdp:
         return self.hop_nhat_gdp(df_chi_tieu)
 
 
+def tong_hop(
+    df_monthly: pd.DataFrame | None = None,
+    df_yearly: pd.DataFrame | None = None,
+    df_world_bank: pd.DataFrame | None = None,
+    tu_du_lieu_thang: bool = True,
+    config: QuanLyCauHinh | dict[str, Any] | str | Path | None = None,
+) -> pd.DataFrame:
+    """Ham tien ich chay toan bo quy trinh tong hop dien - GDP.
+
+    Tham so:
+        df_monthly: Bang Ember Monthly da lam sach.
+        df_yearly: Bang Ember Yearly da lam sach.
+        df_world_bank: Bang World Bank GDP PPP da lam sach.
+        tu_du_lieu_thang: True de tong hop tu df_monthly len nam;
+            False de dung truc tiep df_yearly.
+        config: QuanLyCauHinh, dict, duong dan tep cau_hinh.yaml hoac None.
+
+    Tra ve:
+        DataFrame df_merged da tinh ty trong va ghep GDP/gdp_tier.
+    """
+    bo_tong_hop = TongHopDienGdp(
+        df_monthly=df_monthly,
+        df_yearly=df_yearly,
+        df_world_bank=df_world_bank,
+        config=config,
+    )
+    return bo_tong_hop.tong_hop_quy_trinh(tu_du_lieu_thang=tu_du_lieu_thang)
+
 #-------------------------------------------------------------------
 class PhanTichNhomGdp:
     """Phan tich ty trong dien tai tao va co cau nguon dien theo cac nhom GDP Q1-Q4.
