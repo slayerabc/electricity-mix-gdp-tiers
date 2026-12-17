@@ -1318,7 +1318,6 @@ class TongHopDienGdp:
             ket_qua["chenh_lech_gdp_cuoi_ky_pp"] = None
 
         return ket_qua
-
     # -----------------------------------------------------------------------
     # Chay toan bo quy trinh
     # -----------------------------------------------------------------------

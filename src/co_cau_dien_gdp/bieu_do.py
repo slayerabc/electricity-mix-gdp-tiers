@@ -21,10 +21,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from .cau_hinh import QuanLyCauHinh  # noqa: E402
 from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot  # noqa: E402
-from .phan_tich import (  # noqa: E402
+from .phan_tich import (  
     DUONG_DAN_CAU_HINH_MAC_DINH,
-    PhanTichNhomGdp,
-    PhanTichXuHuongNam,
     _doc_cau_hinh,
     _doc_chuoi,
     _doc_ds_chuoi,
