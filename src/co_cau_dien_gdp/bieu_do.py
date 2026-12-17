@@ -17,12 +17,14 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt  
 
-from .cau_hinh import QuanLyCauHinh  # noqa: E402
-from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot  # noqa: E402
+from .cau_hinh import QuanLyCauHinh  
+from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot  
 from .phan_tich import (  
     DUONG_DAN_CAU_HINH_MAC_DINH,
+    PhanTichNhomGdp,
+    PhanTichXuHuongNam,
     _doc_cau_hinh,
     _doc_chuoi,
     _doc_ds_chuoi,

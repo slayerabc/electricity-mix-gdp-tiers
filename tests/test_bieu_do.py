@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-import src.co_cau_dien_gdp as goi_chinh
-from src.co_cau_dien_gdp import (
+THU_MUC_GOC = Path(__file__).resolve().parents[1]
+THU_MUC_SRC = THU_MUC_GOC / "src"
+for duong_dan in (THU_MUC_GOC, THU_MUC_SRC):
+    if str(duong_dan) not in sys.path:
+        sys.path.insert(0, str(duong_dan))
+
+import co_cau_dien_gdp as goi_chinh  # noqa: E402
+from co_cau_dien_gdp import (  # noqa: E402
     lam_sach,
     nap_du_lieu,
     thong_ke_lam_sach,
@@ -16,7 +23,7 @@ from src.co_cau_dien_gdp import (
     tra_loi_cau_hoi,
     ve_bieu_do,
 )
-from src.co_cau_dien_gdp.lop_co_so import LoiDuLieuRong, LoiThieuCot
+from co_cau_dien_gdp.lop_co_so import LoiDuLieuRong, LoiThieuCot  # noqa: E402
 
 
 def _tao_bang_tong_hop_mau() -> pd.DataFrame:
@@ -161,13 +168,37 @@ def test_ve_bieu_do_ca_bien_bang_rong_va_thieu_cot(tmp_path: Path) -> None:
 
 def test_chay_cli_loi_cau_hinh_va_giai_doan_khong_hop_le(tmp_path: Path) -> None:
     """Kiem tra chay.py xu ly loi thieu cau hinh va tham so sai dung ma thoat."""
-    import chay
+    import subprocess
 
-    ma_loi = chay.main(
-        ["--giai-doan", "tat-ca", "--cau-hinh", str(tmp_path / "khong_ton_tai.yaml")]
+    kq_cau_hinh = subprocess.run(
+        [
+            sys.executable,
+            str(THU_MUC_GOC / "chay.py"),
+            "--giai-doan",
+            "tat-ca",
+            "--cau-hinh",
+            str(tmp_path / "khong_ton_tai.yaml"),
+        ],
+        cwd=THU_MUC_GOC,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
-    assert ma_loi == 1
+    assert kq_cau_hinh.returncode != 0
+    assert "Traceback" not in kq_cau_hinh.stderr
 
-    with pytest.raises(SystemExit) as exc_info:
-        chay.phan_tich_tham_so(["--giai-doan", "sai-giai-doan"])
-    assert exc_info.value.code != 0
+    kq_giai_doan = subprocess.run(
+        [
+            sys.executable,
+            str(THU_MUC_GOC / "chay.py"),
+            "--giai-doan",
+            "sai-giai-doan",
+        ],
+        cwd=THU_MUC_GOC,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert kq_giai_doan.returncode != 0
