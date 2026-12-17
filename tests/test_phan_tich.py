@@ -1031,3 +1031,86 @@ class TestTongHopToanBo:
         assert kq_mua.loc[0, "Season"] == "Summer"
         assert kq_mua.loc[0, "Total Generation"] == pytest.approx(25.0)
         assert kq_mua.loc[0, "Renewable Share"] == pytest.approx(20.0)
+
+
+def test_tong_hop_cong_khai_va_ca_bien() -> None:
+    """Kiem tra ham cong khai tong_hop(df, theo) va ca bien thieu cot / rong."""
+    from src.co_cau_dien_gdp.lop_co_so import LoiDuLieuRong, LoiThieuCot
+    from src.co_cau_dien_gdp.phan_tich import tong_hop
+
+    df = pd.DataFrame(
+        {
+            "Year": [2024, 2024, 2025],
+            "Renewable Generation": [30.0, 20.0, 60.0],
+            "Total Generation": [100.0, 100.0, 100.0],
+            "Renewable Share": [30.0, 20.0, 60.0],
+        }
+    )
+    kq = tong_hop(df, theo=["Year"])
+    assert len(kq) == 2
+    assert kq.loc[kq["Year"] == 2024, "so_ban_ghi"].iloc[0] == 2
+    assert kq.loc[kq["Year"] == 2024, "ty_trong_tai_tao_tong_pct"].iloc[0] == pytest.approx(
+        25.0
+    )
+
+    with pytest.raises(LoiDuLieuRong):
+        tong_hop(pd.DataFrame(), theo=["Year"])
+
+    with pytest.raises(LoiThieuCot):
+        tong_hop(df, theo=["KhongTonTai"])
+
+
+def test_tra_loi_cau_hoi_cong_khai_va_ca_bien() -> None:
+    """Kiem tra ham cong khai tra_loi_cau_hoi(df) va ca bien rong/thieu cot."""
+    from src.co_cau_dien_gdp.lop_co_so import LoiDuLieuRong, LoiThieuCot
+    from src.co_cau_dien_gdp.phan_tich import tra_loi_cau_hoi
+
+    df = pd.DataFrame(
+        [
+            {
+                "country": "A",
+                "iso3": "AAA",
+                "Year": 2000,
+                "hydro": 8.0,
+                "wind": 1.0,
+                "solar": 0.0,
+                "Renewable Generation": 9.0,
+                "Fossil Generation": 1.0,
+                "Total Generation": 10.0,
+                "Renewable Share": 90.0,
+                "Fossil Share": 10.0,
+                "Hydro Share": 80.0,
+                "Wind Share": 10.0,
+                "Solar Share": 0.0,
+                "gdp_tier": "Q1_thap",
+            },
+            {
+                "country": "B",
+                "iso3": "BBB",
+                "Year": 2025,
+                "hydro": 10.0,
+                "wind": 50.0,
+                "solar": 10.0,
+                "Renewable Generation": 70.0,
+                "Fossil Generation": 30.0,
+                "Total Generation": 100.0,
+                "Renewable Share": 70.0,
+                "Fossil Share": 30.0,
+                "Hydro Share": 10.0,
+                "Wind Share": 50.0,
+                "Solar Share": 10.0,
+                "gdp_tier": "Q4_cao",
+            },
+        ]
+    )
+    kq = tra_loi_cau_hoi(df)
+    assert kq["nam_bat_dau"] == 2000
+    assert kq["nam_ket_thuc"] == 2025
+    assert kq["tai_tao_dau_ky_pct"] == pytest.approx(90.0)
+    assert kq["tai_tao_cuoi_ky_pct"] == pytest.approx(70.0)
+
+    with pytest.raises(LoiDuLieuRong):
+        tra_loi_cau_hoi(pd.DataFrame())
+
+    with pytest.raises(LoiThieuCot):
+        tra_loi_cau_hoi(pd.DataFrame({"Year": [2024]}))
