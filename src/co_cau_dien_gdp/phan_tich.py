@@ -236,6 +236,17 @@ def thong_ke_chenh_lech(
     du_lieu["_vuot"] = (du_lieu["_abs_pct"] > nguong_pct).astype(int)
 
     def thong_ke(khoa: list[str]) -> pd.DataFrame:
+        """Tinh cac chi so thong ke chenh lech theo nhom khoa chi dinh.
+
+        Tham so:
+            khoa: Danh sach ten cot dung de nhom khi tinh thong ke.
+
+        Tra ve:
+            Bang DataFrame tong hop MAE, MAPE, trung vi va ty le vuot nguong.
+
+        Ngoai le:
+            Khong phat ngoai le chu dong.
+        """
         kq = du_lieu.groupby(khoa, dropna=False).agg(
             so_quan_sat=("chenh_lech_twh", "size"),
             so_co_pct=("_co_pct", "sum"),
@@ -1199,6 +1210,113 @@ class TongHopDienGdp:
                                                     "du_12_thang",
                                                     ],
                                                     default="khong_xac_dinh",)
+        return ket_qua
+
+    def tong_hop_theo_cot(
+        self,
+        df: pd.DataFrame,
+        theo: list[str],
+    ) -> pd.DataFrame:
+        """Tong hop so lieu cua df theo danh sach cot nhom chi dinh.
+
+        Tham so:
+            df: Bang du lieu dau vao da lam sach hoac da tinh ty trong.
+            theo: Danh sach ten cot dung de nhom.
+
+        Tra ve:
+            Bang moi gom moi nhom mot dong kem so ban ghi va thong ke mo ta.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong.
+            LoiDinhDangDuLieu: Khi danh sach `theo` rong hoac sai kieu.
+            LoiThieuCot: Khi mot cot trong `theo` khong co trong df.
+        """
+        if df is None or df.empty:
+            raise LoiDuLieuRong("Bang du lieu dau vao de tong hop bi rong.")
+        if not isinstance(theo, list) or not theo:
+            raise LoiDinhDangDuLieu("Tham so 'theo' phai la danh sach khong rong.")
+
+        cot_nhom = [str(c) for c in theo]
+        cot_thieu = [c for c in cot_nhom if c not in df.columns]
+        if cot_thieu:
+            raise LoiThieuCot(
+                f"Thieu cot nhom trong bang du lieu: {', '.join(cot_thieu)}."
+            )
+
+        cot_so = [
+            c
+            for c in df.columns
+            if c not in cot_nhom and pd.api.types.is_numeric_dtype(df[c])
+        ]
+        nhom = df.groupby(cot_nhom, dropna=False, sort=True)
+        ket_qua = pd.DataFrame({"so_ban_ghi": nhom.size()})
+
+        for col in cot_so:
+            ten_thap = str(col).strip().lower()
+            if ten_thap.endswith("share") or "gdp" in ten_thap:
+                ket_qua[f"{col}_trung_binh"] = nhom[col].mean()
+                ket_qua[f"{col}_trung_vi"] = nhom[col].median()
+            else:
+                ket_qua[col] = nhom[col].sum(min_count=1)
+
+        if (
+            "Renewable Generation" in ket_qua.columns
+            and "Total Generation" in ket_qua.columns
+        ):
+            ket_qua["ty_trong_tai_tao_tong_pct"] = chia_phan_tram(
+                ket_qua["Renewable Generation"],
+                ket_qua["Total Generation"],
+            )
+
+        return ket_qua.reset_index()
+
+    def tra_loi_cau_hoi(self, df: pd.DataFrame) -> dict[str, object]:
+        """Tong hop cac chi so tra loi cau hoi nghien cuu tu bang du lieu Giai doan 2.
+
+        Tham so:
+            df: Bang du lieu cap quoc gia-nam da tinh ty trong (va gdp_tier neu co).
+
+        Tra ve:
+            Tu dien chua cac chi so xu huong theo nam va chenh lech theo nhom GDP.
+
+        Ngoai le:
+            LoiDuLieuRong: Khi bang dau vao rong.
+            LoiThieuCot: Khi thieu cot bat buoc de tra loi cau hoi.
+            LoiDinhDangDuLieu: Khi du lieu khong hop le hoac trung khoa.
+        """
+        if df is None or df.empty:
+            raise LoiDuLieuRong("Bang du lieu dau vao de tra loi cau hoi bi rong.")
+
+        pt_nam = PhanTichXuHuongNam(df_nam=df, cau_hinh=self.config)
+        bang_nam = pt_nam.thong_ke_co_cau_theo_nam()
+        tom_tat_nam = pt_nam.phan_tich_dich_chuyen_tai_tao_hoa_thach(bang_nam)
+
+        ket_qua: dict[str, object] = {
+            "so_quan_sat": int(len(df)),
+            "nam_bat_dau": tom_tat_nam["nam_dau"],
+            "nam_ket_thuc": tom_tat_nam["nam_cuoi"],
+            "tai_tao_dau_ky_pct": tom_tat_nam["tai_tao_dau_pct"],
+            "tai_tao_cuoi_ky_pct": tom_tat_nam["tai_tao_cuoi_pct"],
+            "thay_doi_tai_tao_pp": tom_tat_nam["thay_doi_tai_tao_pp"],
+            "hoa_thach_dau_ky_pct": tom_tat_nam["hoa_thach_dau_pct"],
+            "hoa_thach_cuoi_ky_pct": tom_tat_nam["hoa_thach_cuoi_pct"],
+            "thay_doi_hoa_thach_pp": tom_tat_nam["thay_doi_hoa_thach_pp"],
+            "nam_tai_tao_vuot_hoa_thach": tom_tat_nam["nam_tai_tao_vuot_hoa_thach"],
+        }
+
+        if "gdp_tier" in df.columns and df["gdp_tier"].dropna().any():
+            pt_gdp = PhanTichNhomGdp(df_gdp=df, cau_hinh=self.config)
+            tom_tat_gdp = pt_gdp.phan_tich_bien_dong_chenh_lech()
+            ket_qua["chenh_lech_gdp_trung_vi_pp"] = tom_tat_gdp.get(
+                "trung_vi_chenh_lech_diem_pt"
+            )
+            ket_qua["chenh_lech_gdp_cuoi_ky_pp"] = tom_tat_gdp.get(
+                "chenh_lech_nam_cuoi_diem_pt"
+            )
+        else:
+            ket_qua["chenh_lech_gdp_trung_vi_pp"] = None
+            ket_qua["chenh_lech_gdp_cuoi_ky_pp"] = None
+
         return ket_qua
 
     # -----------------------------------------------------------------------
@@ -3455,3 +3573,40 @@ def phan_tich_xu_huong_nam(
         "bang_quoc_gia": bang_quoc_gia,
         "quoc_gia_tieu_bieu": tieu_bieu,
     }
+
+
+def tong_hop(df: pd.DataFrame, theo: list[str]) -> pd.DataFrame:
+    """Ham cong khai tong hop so lieu theo danh sach cot duoc chi dinh.
+
+    Tham so:
+        df: Bang du lieu dau vao (da lam sach hoac da tinh ty trong).
+        theo: Danh sach ten cot dung de nhom.
+
+    Tra ve:
+        Bang moi, moi dong la mot nhom kem cac cot thong ke mo ta.
+
+    Ngoai le:
+        LoiDuLieuRong: Khi bang du lieu rong.
+        LoiDinhDangDuLieu: Khi `theo` rong hoac khong phai danh sach.
+        LoiThieuCot: Khi mot ten cot trong `theo` khong co trong df.
+    """
+    bo_tong_hop = TongHopDienGdp(config=DUONG_DAN_CAU_HINH_MAC_DINH)
+    return bo_tong_hop.tong_hop_theo_cot(df=df, theo=theo)
+
+
+def tra_loi_cau_hoi(df: pd.DataFrame) -> dict[str, object]:
+    """Ham cong khai tra loi cau hoi nghien cuu tu bang du lieu da tong hop.
+
+    Tham so:
+        df: Bang du lieu cap quoc gia-nam da tinh ty trong (va gdp_tier neu co).
+
+    Tra ve:
+        Tu dien chua cac chi so chinh tra loi cau hoi phan tich.
+
+    Ngoai le:
+        LoiDuLieuRong: Khi bang du lieu rong.
+        LoiThieuCot: Khi thieu cot bat buoc.
+        LoiDinhDangDuLieu: Khi du lieu sai dinh dang hoac trung khoa.
+    """
+    bo_tong_hop = TongHopDienGdp(config=DUONG_DAN_CAU_HINH_MAC_DINH)
+    return bo_tong_hop.tra_loi_cau_hoi(df=df)

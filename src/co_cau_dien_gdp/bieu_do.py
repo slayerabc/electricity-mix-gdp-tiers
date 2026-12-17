@@ -21,17 +21,19 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 from .cau_hinh import QuanLyCauHinh  # noqa: E402
 from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot  # noqa: E402
-from .phan_tich import DUONG_DAN_CAU_HINH_MAC_DINH, tai_cau_hinh  # noqa: E402
-from .phan_tich_mua import (  # noqa: E402
+from .phan_tich import (  # noqa: E402
+    DUONG_DAN_CAU_HINH_MAC_DINH,
+    PhanTichNhomGdp,
+    PhanTichXuHuongNam,
     _doc_cau_hinh,
     _doc_chuoi,
     _doc_ds_chuoi,
     _kiem_tra_so_nguyen,
     _lay_muc,
+    tai_cau_hinh,
 )
 
 NHAT_KY = logging.getLogger(__name__)
-DUONG_DAN_CAU_HINH_MAC_DINH = Path("cau_hinh.yaml")
 
 MAU_NHOM_GDP: dict[str, str] = {
     "Q1_thap": "#d62728",
@@ -1487,3 +1489,51 @@ def ve_bieu_do_nam(
     """
     bo_ve = VeBieuDoNam(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
     return bo_ve.ve_tat_ca(bang_nam=bang_nam, bang_tieu_bieu=bang_tieu_bieu)
+
+
+def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
+    """Ham cong khai ve va xuat cac bieu do PNG vao thu_muc_ra.
+
+    Tham so:
+        df: Bang du lieu cap quoc gia-nam da tinh ty trong (va gdp_tier neu co).
+        thu_muc_ra: Duong dan thu muc luu cac tep PNG dau ra.
+
+    Tra ve:
+        Danh sach duong dan cac tep PNG da luu trong thu_muc_ra.
+
+    Ngoai le:
+        LoiDuLieuRong: Khi bang du lieu rong.
+        LoiThieuCot: Khi thieu cot bat buoc de ve bieu do.
+        LoiDinhDangDuLieu: Khi du lieu hoac cau hinh sai dinh dang.
+    """
+    if df is None or df.empty:
+        raise LoiDuLieuRong("Bang du lieu dau vao de ve bieu do bi rong.")
+
+    cau_hinh = tai_cau_hinh(DUONG_DAN_CAU_HINH_MAC_DINH)
+    dich = Path(thu_muc_ra)
+    ds_hinh: list[Path] = []
+
+    pt_nam = PhanTichXuHuongNam(df_nam=df, cau_hinh=cau_hinh)
+    bang_nam = pt_nam.thong_ke_co_cau_theo_nam()
+    bo_ve_nam = VeBieuDoNam(thu_muc_ra=dich, cau_hinh=cau_hinh)
+    ds_hinh.append(bo_ve_nam.ve_xu_huong_4_nguon_chinh(bang_nam))
+    ds_hinh.append(bo_ve_nam.ve_tai_tao_va_hoa_thach(bang_nam))
+
+    if bang_nam["Year"].nunique() >= 2:
+        bang_tieu_bieu = pt_nam.chon_quoc_gia_tieu_bieu(pt_nam.so_sanh_quoc_gia())
+        if not bang_tieu_bieu.empty:
+            ds_hinh.append(bo_ve_nam.ve_so_sanh_quoc_gia(bang_tieu_bieu))
+
+    if "gdp_tier" in df.columns and df["gdp_tier"].dropna().any():
+        pt_gdp = PhanTichNhomGdp(df_gdp=df, cau_hinh=cau_hinh)
+        ds_hinh.extend(
+            ve_bieu_do_gdp(
+                bang_trung_vi=pt_gdp.trung_vi_tai_tao_theo_nam(),
+                bang_chenh_lech=pt_gdp.chenh_lech_q4_q1_theo_nam(),
+                bang_co_cau=pt_gdp.so_sanh_co_cau_nguon_theo_nhom(theo_nam=False),
+                thu_muc_ra=dich,
+                cau_hinh=cau_hinh,
+            )
+        )
+
+    return ds_hinh

@@ -1,82 +1,141 @@
-from pathlib import Path
-import sys
+"""Diem vao duy nhat chay quy trinh phan tich co cau dien va GDP PPP."""
+
+from __future__ import annotations
+
+import argparse
 import json
-import time
+import logging
+from pathlib import Path
 import platform
+import sys
+import time
+from typing import Any
 import unicodedata
 
-import yaml
-import pandas as pd
 import numpy as np
-
-# =============================================================
-# 1. THIẾT LẬP ĐƯỜNG DẪN VÀ IMPORT
-# =============================================================
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-OUT_DIR = PROJECT_ROOT
-DATA_DIR = PROJECT_ROOT / "data"
-
-THU_MUC_KET_QUA = OUT_DIR / "ket_qua"
-THU_MUC_BANG = THU_MUC_KET_QUA / "bang"
-THU_MUC_ANH = THU_MUC_KET_QUA / "anh"
-
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.co_cau_dien_gdp.nap import nap_du_lieu
-from src.co_cau_dien_gdp.lam_sach import lam_sach, thong_ke_lam_sach
-
-from src.co_cau_dien_gdp.phan_tich import (
-    TongHopDienGdp,
-    PhanTichNhomGdp,
-    PhanTichXuHuongNam,
-    PhanTichTheoMua,
-)
-
-from src.co_cau_dien_gdp.bieu_do import (
+from src.co_cau_dien_gdp.bieu_do import (  # noqa: E402
     ve_bieu_do_gdp,
-    ve_bieu_do_nam,
     ve_bieu_do_mua,
+    ve_bieu_do_nam,
+)
+from src.co_cau_dien_gdp.cau_hinh import CauHinhError, QuanLyCauHinh  # noqa: E402
+from src.co_cau_dien_gdp.lam_sach import (  # noqa: E402
+    BoLamSachEmberNam,
+    BoLamSachEmberThang,
+    BoLamSachWorldBank,
+    thong_ke_lam_sach,
+)
+from src.co_cau_dien_gdp.lop_co_so import LoiDuLieu  # noqa: E402
+from src.co_cau_dien_gdp.nap import BoNapWorldBankApi, nap_du_lieu  # noqa: E402
+from src.co_cau_dien_gdp.phan_tich import (  # noqa: E402
+    PhanTichNhomGdp,
+    PhanTichTheoMua,
+    PhanTichXuHuongNam,
+    TongHopDienGdp,
 )
 
-
-# =============================================================
-# 2. CÁC HÀM HỖ TRỢ
-# =============================================================
-
-def gia_tri_so(value):
-    """Chuyển giá trị thành số Python; NaN/Inf trả về None."""
-    if pd.isna(value):
-        return None
-    value = float(value)
-    if not np.isfinite(value):
-        return None
-    return round(value, 2)
+NHAT_KY = logging.getLogger("co_cau_dien_gdp.chay")
+CAC_GIAI_DOAN = ("nap", "lam-sach", "phan-tich", "bieu-do", "tat-ca")
 
 
-def gia_tri_nguyen(value):
-    """Chuyển giá trị thành số nguyên Python."""
-    if pd.isna(value):
-        return None
-    return int(value)
+def thiet_lap_nhat_ky(tep_log: Path) -> None:
+    """Cau hinh ghi nhat ky chi tiet ra tep ket_qua/nhat_ky.log.
 
+    Tham so:
+        tep_log: Duong dan toi tep nhat ky dau ra.
 
-def chuan_hoa_ten(ten):
-    """Bỏ dấu và chuyển tên mùa về chữ thường."""
-    ten = unicodedata.normalize("NFD", str(ten))
-    ten = "".join(
-        c for c in ten
-        if unicodedata.category(c) != "Mn"
+    Tra ve:
+        Khong tra ve gia tri.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    tep_log.parent.mkdir(parents=True, exist_ok=True)
+    bo_dinh_dang = logging.Formatter(
+        "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
     )
-    return ten.strip().lower()
+    goc = logging.getLogger()
+    goc.setLevel(logging.INFO)
+    goc.handlers.clear()
+
+    ghi_tep = logging.FileHandler(tep_log, mode="w", encoding="utf-8")
+    ghi_tep.setFormatter(bo_dinh_dang)
+    goc.addHandler(ghi_tep)
 
 
-def xac_dinh_mua(ten_mua):
-    """Ánh xạ tên mùa sang khóa JSON."""
-    ten = chuan_hoa_ten(ten_mua)
-    ten = ten.removeprefix("mua ").strip()
+def gia_tri_so(gia_tri: Any) -> float | None:
+    """Chuyen gia tri sang float lam tron 2 chu so; NaN hoac Inf tra ve None.
 
+    Tham so:
+        gia_tri: Gia tri so dau vao can chuyen doi.
+
+    Tra ve:
+        So thuc da lam tron hoac None neu thieu/khong huu han.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    if gia_tri is None or pd.isna(gia_tri):
+        return None
+    so = float(gia_tri)
+    if not np.isfinite(so):
+        return None
+    return round(so, 2)
+
+
+def gia_tri_nguyen(gia_tri: Any) -> int | None:
+    """Chuyen gia tri sang int Python; thieu tra ve None.
+
+    Tham so:
+        gia_tri: Gia tri dau vao can ep kieu nguyen.
+
+    Tra ve:
+        So nguyen hoac None neu bi thieu.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    if gia_tri is None or pd.isna(gia_tri):
+        return None
+    return int(gia_tri)
+
+
+def chuan_hoa_ten_mua(ten: Any) -> str:
+    """Bo dau tieng Viet va dua ten mua ve chu thuong.
+
+    Tham so:
+        ten: Chuoi ten mua can chuan hoa.
+
+    Tra ve:
+        Chuoi khong dau da cat khoang trang va viet thuong.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    chuoi = unicodedata.normalize("NFD", str(ten))
+    khong_dau = "".join(c for c in chuoi if unicodedata.category(c) != "Mn")
+    return khong_dau.strip().lower()
+
+
+def xac_dinh_khoa_mua(ten_mua: Any) -> str | None:
+    """Anh xa ten mua sang khoa chuan trong JSON (xuan/ha/thu/dong).
+
+    Tham so:
+        ten_mua: Ten mua dang tieng Anh hoac tieng Viet.
+
+    Tra ve:
+        Chuoi khoa mua hoac None neu khong nhan dien duoc.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    ten = chuan_hoa_ten_mua(ten_mua).removeprefix("mua ").strip()
     bang_mua = {
         "xuan": "xuan",
         "spring": "xuan",
@@ -92,329 +151,487 @@ def xac_dinh_mua(ten_mua):
     return bang_mua.get(ten)
 
 
-def luu_bang(bang, ten_tep, thu_muc_bang=THU_MUC_BANG):
-    """Lưu DataFrame thành CSV trong thư mục bang."""
-    if bang is None or bang.empty:
-        print(f"Cảnh báo: Bảng {ten_tep} rỗng, không xuất CSV.")
+def chuyen_json(gia_tri: Any) -> Any:
+    """Chuyen doi kieu NumPy/Pandas sang kieu JSON chuan.
+
+    Tham so:
+        gia_tri: Doi tuong can chuyen doi khi ghi JSON.
+
+    Tra ve:
+        Gia tri tuong thich JSON.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    if gia_tri is None or pd.isna(gia_tri):
         return None
-
-    duong_dan = thu_muc_bang / ten_tep
-    bang.to_csv(
-        duong_dan,
-        index=False,
-        encoding="utf-8-sig"
-    )
-    print(f"Đã lưu bảng: {duong_dan}")
-    return duong_dan
-
-
-def chuyen_json(value):
-    """Chuyển các kiểu dữ liệu NumPy/Pandas về kiểu JSON hợp lệ."""
-    if value is None or pd.isna(value):
-        return None
-    if isinstance(value, (np.integer,)):
-        return int(value)
-    if isinstance(value, (np.floating,)):
-        return gia_tri_so(value)
-    if isinstance(value, np.bool_):
-        return bool(value)
-    if isinstance(value, pd.Timestamp):
-        return value.isoformat()
-    return value
+    if isinstance(gia_tri, np.integer):
+        return int(gia_tri)
+    if isinstance(gia_tri, np.floating):
+        return gia_tri_so(gia_tri)
+    if isinstance(gia_tri, np.bool_):
+        return bool(gia_tri)
+    if isinstance(gia_tri, pd.Timestamp):
+        return gia_tri.isoformat()
+    return gia_tri
 
 
-def duong_dan_tuong_doi(path_obj: Path) -> str:
-    """Chuyển đường dẫn tuyệt đối về chuỗi tương đối theo PROJECT_ROOT (chuẩn POSIX)."""
+def duong_dan_tuong_doi(duong_dan: Path) -> str:
+    """Chuyen duong dan ve chuoi tuong doi theo thu muc goc du an.
+
+    Tham so:
+        duong_dan: Doi tuong Path can chuyen doi.
+
+    Tra ve:
+        Chuoi duong dan tuong doi chuan POSIX.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
     try:
-        return path_obj.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
+        return duong_dan.resolve().relative_to(PROJECT_ROOT.resolve()).as_posix()
     except ValueError:
-        return Path(path_obj).as_posix()
+        return Path(duong_dan).as_posix()
 
 
-# =============================================================
-# 3. HÀM MAIN
-# =============================================================
+def luu_bang_csv(
+    bang: pd.DataFrame | None,
+    ten_tep: str,
+    thu_muc_bang: Path,
+) -> Path | None:
+    """Luu DataFrame thanh tep CSV UTF-8 trong thu muc bang ket qua.
 
-def main():
-    thoi_diem_bat_dau = time.perf_counter()
+    Tham so:
+        bang: Bang DataFrame can luu.
+        ten_tep: Ten tep CSV dich.
+        thu_muc_bang: Thu muc chua cac bang dau ra.
 
-    # =========================================================
-    # 1. ĐỌC CẤU HÌNH VÀ XÁC ĐỊNH THƯ MỤC ĐẦU RA
-    # =========================================================
+    Tra ve:
+        Duong dan tep da luu hoac None neu bang rong.
 
-    with open(
-        PROJECT_ROOT / "cau_hinh.yaml",
-        encoding="utf-8"
-    ) as f:
-        cau_hinh = yaml.safe_load(f)
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    if bang is None or bang.empty:
+        NHAT_KY.warning("Bang '%s' bi rong, bo qua buoc luu CSV.", ten_tep)
+        return None
+    thu_muc_bang.mkdir(parents=True, exist_ok=True)
+    tep = thu_muc_bang / ten_tep
+    bang.to_csv(tep, index=False, encoding="utf-8")
+    NHAT_KY.info("Da luu bang '%s' (%d dong).", duong_dan_tuong_doi(tep), len(bang))
+    return tep
 
-    cfg_duong_dan = cau_hinh.get("duong_dan", {})
+
+def chay_giai_doan_nap(
+    cau_hinh: dict[str, Any],
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, Path]]:
+    """Nap ba nguon du lieu tho Ember Yearly, Ember Monthly va World Bank.
+
+    Tham so:
+        cau_hinh: Tu dien cau hinh doc tu cau_hinh.yaml.
+
+    Tra ve:
+        Tuple gom (df_yearly, df_monthly, df_wb, tu dien duong dan nguon).
+
+    Ngoai le:
+        LoiDuLieu: Khi tep khong ton tai, sai dinh dang hoac API loi.
+    """
+    cfg_dd = cau_hinh.get("duong_dan", {})
     cfg_tep = cau_hinh.get("tep_du_lieu", {})
     cfg_wb = cau_hinh.get("world_bank_api", {})
 
-    thu_muc_ket_qua = PROJECT_ROOT / cfg_duong_dan.get("ket_qua", "ket_qua")
-    thu_muc_bang = PROJECT_ROOT / cfg_duong_dan.get("bang", "ket_qua/bang")
-    thu_muc_anh = PROJECT_ROOT / cfg_duong_dan.get("hinh", "ket_qua/anh")
+    raw_dir = PROJECT_ROOT / str(cfg_dd.get("raw", "data/raw"))
+    path_yearly = raw_dir / str(
+        cfg_tep.get("san_luong_dien_theo_nam", "release_generation_yearly_lower.csv")
+    )
+    path_monthly = raw_dir / str(
+        cfg_tep.get("san_luong_dien_theo_thang", "release_generation_monthly_lower.csv")
+    )
+    path_wb = PROJECT_ROOT / str(
+        cfg_wb.get("duong_dan_bo_dem", "data/external/world_bank_gdp_ppp.json")
+    )
 
-    thu_muc_ket_qua.mkdir(parents=True, exist_ok=True)
-    thu_muc_bang.mkdir(parents=True, exist_ok=True)
-    thu_muc_anh.mkdir(parents=True, exist_ok=True)
+    if not path_wb.exists():
+        NHAT_KY.info(
+            "Chua co bo dem World Bank tai '%s', thu tai tu API.",
+            duong_dan_tuong_doi(path_wb),
+        )
+        cfg_wb_abs = dict(cau_hinh)
+        wb_copy = dict(cfg_wb)
+        wb_copy["duong_dan_bo_dem"] = str(path_wb)
+        cfg_wb_abs["world_bank_api"] = wb_copy
+        BoNapWorldBankApi.tu_cau_hinh(cfg_wb_abs).tai_va_luu_bo_dem()
 
-    # Lấy đường dẫn nguồn dữ liệu từ cau_hinh.yaml (nếu thiếu thì dùng mặc định)
-    thu_muc_raw = cfg_duong_dan.get("raw", "data/raw")
-    tep_yearly = cfg_tep.get("san_luong_dien_theo_nam", "release_generation_yearly_lower.csv")
-    tep_monthly = cfg_tep.get("san_luong_dien_theo_thang", "release_generation_monthly_lower.csv")
-    duong_dan_wb_str = cfg_wb.get("duong_dan_bo_dem", "data/external/world_bank_gdp_ppp.json")
-
-    path_yearly = PROJECT_ROOT / thu_muc_raw / tep_yearly
-    path_monthly = PROJECT_ROOT / thu_muc_raw / tep_monthly
-    path_wb = PROJECT_ROOT / duong_dan_wb_str
-
-    print("=" * 60)
-    print("BẮT ĐẦU QUY TRÌNH PHÂN TÍCH")
-    print("=" * 60)
-
-    df_ember_yearly = nap_du_lieu(path_yearly)
-    df_ember_monthly = nap_du_lieu(path_monthly)
+    df_yearly = nap_du_lieu(path_yearly)
+    df_monthly = nap_du_lieu(path_monthly)
     df_wb = nap_du_lieu(path_wb)
 
-    print("\nĐọc dữ liệu hoàn tất.")
+    NHAT_KY.info(
+        "Nap du lieu xong: yearly=%d dong, monthly=%d dong, world_bank=%d dong.",
+        len(df_yearly),
+        len(df_monthly),
+        len(df_wb),
+    )
+    duong_dan = {
+        "yearly": path_yearly,
+        "monthly": path_monthly,
+        "world_bank": path_wb,
+    }
+    return df_yearly, df_monthly, df_wb, duong_dan
 
-    # =========================================================
-    # 2. LÀM SẠCH DỮ LIỆU VÀ THỐNG KÊ LÀM SẠCH
-    # =========================================================
 
-    df_cleaned_yearly = lam_sach(df=df_ember_yearly)
-    df_cleaned_monthly = lam_sach(df=df_ember_monthly)
-    df_cleaned_wb = lam_sach(df=df_wb)
+def chay_giai_doan_lam_sach(
+    cau_hinh: dict[str, Any],
+    du_lieu_tho: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None = None,
+) -> tuple[
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    dict[str, int],
+    int,
+    int,
+]:
+    """Lam sach 3 bang du lieu, luu vao data/interim/ va ghi nhan thong ke.
 
-    tk_yearly = thong_ke_lam_sach(df_ember_yearly, df_cleaned_yearly)
-    tk_monthly = thong_ke_lam_sach(df_ember_monthly, df_cleaned_monthly)
-    tk_wb = thong_ke_lam_sach(df_wb, df_cleaned_wb)
+    Tham so:
+        cau_hinh: Tu dien cau hinh doc tu cau_hinh.yaml.
+        du_lieu_tho: Bo ba (yearly, monthly, wb) tho; neu None se tu nap lai.
 
-    so_dong_tho = int(len(df_ember_yearly) + len(df_ember_monthly) + len(df_wb))
-    so_dong_sach = int(len(df_cleaned_yearly) + len(df_cleaned_monthly) + len(df_cleaned_wb))
+    Tra ve:
+        Tuple gom (df_y_sach, df_m_sach, df_wb_sach, thong_ke, dong_tho, dong_sach).
 
-    thong_ke_tong_hop = {
+    Ngoai le:
+        LoiDuLieu: Khi du lieu dau vao sai hoac rong sau lam sach.
+    """
+    if du_lieu_tho is None:
+        df_y_tho, df_m_tho, df_wb_tho, _ = chay_giai_doan_nap(cau_hinh)
+    else:
+        df_y_tho, df_m_tho, df_wb_tho = du_lieu_tho
+
+    interim_dir = PROJECT_ROOT / str(
+        cau_hinh.get("duong_dan", {}).get("interim", "data/interim")
+    )
+    interim_dir.mkdir(parents=True, exist_ok=True)
+    cfg_tep = cau_hinh.get("tep_du_lieu", {})
+
+    bo_y = BoLamSachEmberNam(cau_hinh)
+    bo_m = BoLamSachEmberThang(cau_hinh)
+    bo_wb = BoLamSachWorldBank(cau_hinh)
+
+    df_y_sach = bo_y.lam_sach(df_y_tho)
+    df_m_sach = bo_m.lam_sach(df_m_tho)
+    df_wb_sach = bo_wb.lam_sach(df_wb_tho)
+
+    bo_y.luu_du_lieu(
+        df_y_sach,
+        interim_dir / str(cfg_tep.get("ember_nam_sach", "ember_yearly_clean.csv")),
+    )
+    bo_m.luu_du_lieu(
+        df_m_sach,
+        interim_dir / str(cfg_tep.get("ember_thang_sach", "ember_monthly_clean.csv")),
+    )
+    bo_wb.luu_du_lieu(
+        df_wb_sach,
+        interim_dir / str(cfg_tep.get("world_bank_sach", "world_bank_clean.csv")),
+    )
+
+    tk_y = thong_ke_lam_sach(df_y_tho, df_y_sach)
+    tk_m = thong_ke_lam_sach(df_m_tho, df_m_sach)
+    tk_wb = thong_ke_lam_sach(df_wb_tho, df_wb_sach)
+
+    thong_ke = {
         "gia_tri_thieu": int(
-            tk_yearly["gia_tri_thieu"]
-            + tk_monthly["gia_tri_thieu"]
-            + tk_wb["gia_tri_thieu"]
+            tk_y["gia_tri_thieu"] + tk_m["gia_tri_thieu"] + tk_wb["gia_tri_thieu"]
         ),
         "ban_ghi_trung": int(
-            tk_yearly["ban_ghi_trung"]
-            + tk_monthly["ban_ghi_trung"]
-            + tk_wb["ban_ghi_trung"]
+            tk_y["ban_ghi_trung"] + tk_m["ban_ghi_trung"] + tk_wb["ban_ghi_trung"]
         ),
-        "kieu_sai": int(
-            tk_yearly["kieu_sai"]
-            + tk_monthly["kieu_sai"]
-            + tk_wb["kieu_sai"]
-        ),
+        "kieu_sai": int(tk_y["kieu_sai"] + tk_m["kieu_sai"] + tk_wb["kieu_sai"]),
         "danh_muc_chuan_hoa": int(
-            tk_yearly["danh_muc_chuan_hoa"]
-            + tk_monthly["danh_muc_chuan_hoa"]
+            tk_y["danh_muc_chuan_hoa"]
+            + tk_m["danh_muc_chuan_hoa"]
             + tk_wb["danh_muc_chuan_hoa"]
         ),
     }
 
-    print("\nLàm sạch dữ liệu hoàn tất.")
+    so_dong_tho = int(len(df_y_tho) + len(df_m_tho) + len(df_wb_tho))
+    so_dong_sach = int(len(df_y_sach) + len(df_m_sach) + len(df_wb_sach))
+    NHAT_KY.info(
+        "Lam sach xong: vao=%d dong, ra=%d dong, loai=%d dong "
+        "(khu vuc/ngoai ky/nguon trung/thieu khoa).",
+        so_dong_tho,
+        so_dong_sach,
+        so_dong_tho - so_dong_sach,
+    )
+    return df_y_sach, df_m_sach, df_wb_sach, thong_ke, so_dong_tho, so_dong_sach
 
-    # =========================================================
-    # 3. TỔNG HỢP VÀ GHÉP GDP
-    # =========================================================
 
-    tong_hop = TongHopDienGdp(
-        df_monthly=df_cleaned_monthly,
-        df_yearly=df_cleaned_yearly,
-        df_world_bank=df_cleaned_wb,
-        config=cau_hinh
+def _doc_du_lieu_sach_tu_interim(
+    cau_hinh: dict[str, Any],
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None:
+    """Doc 3 tep CSV sach tu data/interim/ neu da ton tai day du."""
+    interim_dir = PROJECT_ROOT / str(
+        cau_hinh.get("duong_dan", {}).get("interim", "data/interim")
+    )
+    cfg_tep = cau_hinh.get("tep_du_lieu", {})
+    tep_y = interim_dir / str(cfg_tep.get("ember_nam_sach", "ember_yearly_clean.csv"))
+    tep_m = interim_dir / str(
+        cfg_tep.get("ember_thang_sach", "ember_monthly_clean.csv")
+    )
+    tep_wb = interim_dir / str(cfg_tep.get("world_bank_sach", "world_bank_clean.csv"))
+    if tep_y.is_file() and tep_m.is_file() and tep_wb.is_file():
+        return (
+            pd.read_csv(tep_y, encoding="utf-8"),
+            pd.read_csv(tep_m, encoding="utf-8"),
+            pd.read_csv(tep_wb, encoding="utf-8"),
+        )
+    return None
+
+
+def chay_giai_doan_phan_tich(
+    cau_hinh: dict[str, Any],
+    du_lieu_sach: tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] | None = None,
+) -> dict[str, Any]:
+    """Tong hop, ghep GDP, phan tich GDP/Nam/Mua va luu bang CSV ket qua.
+
+    Tham so:
+        cau_hinh: Tu dien cau hinh doc tu cau_hinh.yaml.
+        du_lieu_sach: Bo ba (y_sach, m_sach, wb_sach); neu None se doc interim hoac chay lam sach.
+
+    Tra ve:
+        Tu dien chua cac bang phan tich, tom tat va danh sach duong dan CSV da luu.
+
+    Ngoai le:
+        LoiDuLieu: Khi du lieu dau vao sai hoac rong.
+    """
+    if du_lieu_sach is None:
+        tu_interim = _doc_du_lieu_sach_tu_interim(cau_hinh)
+        if tu_interim is not None:
+            df_y_sach, df_m_sach, df_wb_sach = tu_interim
+        else:
+            df_y_sach, df_m_sach, df_wb_sach, _, _, _ = chay_giai_doan_lam_sach(
+                cau_hinh
+            )
+    else:
+        df_y_sach, df_m_sach, df_wb_sach = du_lieu_sach
+
+    cfg_dd = cau_hinh.get("duong_dan", {})
+    processed_dir = PROJECT_ROOT / str(cfg_dd.get("processed", "data/processed"))
+    bang_dir = PROJECT_ROOT / str(cfg_dd.get("bang", "ket_qua/bang"))
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    bang_dir.mkdir(parents=True, exist_ok=True)
+
+    bo_th = TongHopDienGdp(
+        df_monthly=df_m_sach,
+        df_yearly=df_y_sach,
+        df_world_bank=df_wb_sach,
+        config=cau_hinh,
+    )
+    # Dung tu_du_lieu_thang=False de bao phu tron giai doan 2000-2025 cho Nam va GDP
+    df_merged = bo_th.tong_hop(tu_du_lieu_thang=False)
+    df_merged.to_csv(
+        processed_dir / "du_lieu_tong_hop.csv", index=False, encoding="utf-8"
     )
 
-    df_merged = tong_hop.tong_hop()
-
-    print("\nTổng hợp dữ liệu hoàn tất.")
-    print(f"Số dòng dữ liệu: {len(df_merged):,}")
-
-    danh_sach_bang_da_luu: list[str] = []
-
-    p_tong_hop = luu_bang(df_merged, "du_lieu_tong_hop.csv", thu_muc_bang)
-    if p_tong_hop is not None:
-        danh_sach_bang_da_luu.append(duong_dan_tuong_doi(p_tong_hop))
-
-    # =========================================================
-    # 4. PHÂN TÍCH THEO NHÓM GDP
-    # =========================================================
-
-    pt_gdp = PhanTichNhomGdp(
-        df_gdp=df_merged,
-        cau_hinh=cau_hinh
-    )
-
+    pt_gdp = PhanTichNhomGdp(df_gdp=df_merged, cau_hinh=cau_hinh)
     bang_trung_vi_gdp = pt_gdp.trung_vi_tai_tao_theo_nam()
     bang_chenh_lech_gdp = pt_gdp.chenh_lech_q4_q1_theo_nam()
     bang_co_cau_gdp = pt_gdp.so_sanh_co_cau_nguon_theo_nhom(theo_nam=False)
     tom_tat_gdp = pt_gdp.phan_tich_bien_dong_chenh_lech()
 
-    du_lieu_gdp = pt_gdp.du_lieu
-    cac_nam_gdp = sorted(du_lieu_gdp["Year"].dropna().unique())
-
-    print("\nPhân tích GDP hoàn tất.")
-
-    # =========================================================
-    # 5. PHÂN TÍCH CƠ CẤU NGUỒN ĐIỆN THEO NĂM
-    # =========================================================
-
-    pt_nam = PhanTichXuHuongNam(
-        df_nam=df_merged,
-        cau_hinh=cau_hinh
+    pt_nam = PhanTichXuHuongNam(df_nam=df_merged, cau_hinh=cau_hinh)
+    bang_theo_nam = pt_nam.thong_ke_co_cau_theo_nam().sort_values("Year").reset_index(
+        drop=True
     )
-
-    bang_theo_nam = pt_nam.thong_ke_co_cau_theo_nam()
-    bang_theo_nam = bang_theo_nam.sort_values("Year").reset_index(drop=True)
-
     bang_bien_dong_nam = pt_nam.tim_bien_dong_chu_y(bang_nam=bang_theo_nam)
-    bang_quoc_gia_tieu_bieu = pt_nam.so_sanh_quoc_gia()
+    bang_quoc_gia = pt_nam.so_sanh_quoc_gia()
+    bang_tieu_bieu = pt_nam.chon_quoc_gia_tieu_bieu(bang_quoc_gia)
 
-    nam_dau = bang_theo_nam.iloc[0]
-    nam_cuoi = bang_theo_nam.iloc[-1]
-    cac_nam_nam = sorted(bang_theo_nam["Year"].dropna().unique())
-
-    print("\nPhân tích theo năm hoàn tất.")
-
-    # =========================================================
-    # 6. PHÂN TÍCH CƠ CẤU NGUỒN ĐIỆN THEO MÙA
-    # =========================================================
-
-    pt_mua = PhanTichTheoMua(
-        bo_tong_hop=tong_hop,
-        config=cau_hinh
-    )
-
-    ket_qua_mua = pt_mua.chay_phan_tich(
-        df=df_cleaned_monthly,
-        ghi_tep=False
-    )
-
-    bang_theo_mua = ket_qua_mua["bang_theo_mua"]
-    bang_theo_nam_mua = ket_qua_mua["bang_theo_nam_mua"]
-    tom_tat_mua = ket_qua_mua["khac_biet"]
-    cac_nam_mua = sorted(bang_theo_nam_mua["Year"].dropna().unique())
-
-    print("\nPhân tích theo mùa hoàn tất.")
-
-    # =========================================================
-    # 7. LƯU CÁC BẢNG CSV
-    # =========================================================
+    pt_mua = PhanTichTheoMua(bo_tong_hop=bo_th, config=cau_hinh)
+    kq_mua = pt_mua.chay_phan_tich(df=df_m_sach, ghi_tep=False)
+    bang_theo_mua = kq_mua["bang_theo_mua"]
+    bang_theo_nam_mua = kq_mua["bang_theo_nam_mua"]
+    tom_tat_mua = kq_mua["khac_biet"]
 
     cac_bang = {
+        "du_lieu_tong_hop.csv": df_merged,
         "trung_vi_tai_tao_theo_nhom_gdp.csv": bang_trung_vi_gdp,
         "chenh_lech_q4_q1_theo_nam.csv": bang_chenh_lech_gdp,
         "co_cau_nguon_theo_nhom_gdp.csv": bang_co_cau_gdp,
         "co_cau_nguon_theo_nam.csv": bang_theo_nam,
         "bien_dong_nguon_theo_nam.csv": bang_bien_dong_nam,
-        "so_sanh_quoc_gia.csv": bang_quoc_gia_tieu_bieu,
+        "so_sanh_quoc_gia.csv": bang_quoc_gia,
         "co_cau_nguon_theo_mua.csv": bang_theo_mua,
         "co_cau_nguon_theo_nam_mua.csv": bang_theo_nam_mua,
     }
-
+    ds_bang: list[str] = []
     for ten_tep, bang in cac_bang.items():
-        p_bang = luu_bang(bang, ten_tep, thu_muc_bang)
-        if p_bang is not None:
-            danh_sach_bang_da_luu.append(duong_dan_tuong_doi(p_bang))
+        luu_path = luu_bang_csv(bang, ten_tep, bang_dir)
+        if luu_path is not None:
+            ds_bang.append(duong_dan_tuong_doi(luu_path))
 
-    # =========================================================
-    # 8. VẼ VÀ LƯU BIỂU ĐỒ
-    # =========================================================
+    NHAT_KY.info("Phan tich xong: da luu %d bang ket qua.", len(ds_bang))
+    return {
+        "pt_gdp": pt_gdp,
+        "bang_trung_vi_gdp": bang_trung_vi_gdp,
+        "bang_chenh_lech_gdp": bang_chenh_lech_gdp,
+        "bang_co_cau_gdp": bang_co_cau_gdp,
+        "tom_tat_gdp": tom_tat_gdp,
+        "bang_theo_nam": bang_theo_nam,
+        "bang_tieu_bieu": bang_tieu_bieu,
+        "bang_theo_mua": bang_theo_mua,
+        "bang_theo_nam_mua": bang_theo_nam_mua,
+        "tom_tat_mua": tom_tat_mua,
+        "ds_bang": ds_bang,
+    }
 
-    print("\nBắt đầu vẽ biểu đồ...")
+
+def chay_giai_doan_bieu_do(
+    cau_hinh: dict[str, Any],
+    kq_phan_tich: dict[str, Any] | None = None,
+) -> list[str]:
+    """Ve va luu tat ca bieu do PNG vao ket_qua/hinh/ (khong dung plt.show).
+
+    Tham so:
+        cau_hinh: Tu dien cau hinh doc tu cau_hinh.yaml.
+        kq_phan_tich: Ket qua tu chay_giai_doan_phan_tich; None se tu chay lai.
+
+    Tra ve:
+        Danh sach chuoi duong dan tuong doi toi cac tep PNG da luu.
+
+    Ngoai le:
+        LoiDuLieu: Khi du lieu ve bieu do khong hop le hoac rong.
+    """
+    kq = chay_giai_doan_phan_tich(cau_hinh) if kq_phan_tich is None else kq_phan_tich
+    hinh_dir = PROJECT_ROOT / str(
+        cau_hinh.get("duong_dan", {}).get("hinh", "ket_qua/hinh")
+    )
+    hinh_dir.mkdir(parents=True, exist_ok=True)
 
     anh_gdp = ve_bieu_do_gdp(
-        bang_trung_vi=bang_trung_vi_gdp,
-        bang_chenh_lech=bang_chenh_lech_gdp,
-        bang_co_cau=bang_co_cau_gdp,
-        thu_muc_ra=thu_muc_anh,
-        cau_hinh=cau_hinh
+        bang_trung_vi=kq["bang_trung_vi_gdp"],
+        bang_chenh_lech=kq["bang_chenh_lech_gdp"],
+        bang_co_cau=kq["bang_co_cau_gdp"],
+        thu_muc_ra=hinh_dir,
+        cau_hinh=cau_hinh,
     )
-
     anh_nam = ve_bieu_do_nam(
-        bang_nam=bang_theo_nam,
-        bang_tieu_bieu=bang_quoc_gia_tieu_bieu,
-        thu_muc_ra=thu_muc_anh,
-        cau_hinh=cau_hinh
+        bang_nam=kq["bang_theo_nam"],
+        bang_tieu_bieu=kq["bang_tieu_bieu"],
+        thu_muc_ra=hinh_dir,
+        cau_hinh=cau_hinh,
     )
-
     anh_mua = ve_bieu_do_mua(
-        bang_theo_mua=bang_theo_mua,
-        bang_theo_nam_mua=bang_theo_nam_mua,
-        thu_muc_ra=thu_muc_anh,
-        config=cau_hinh
+        bang_theo_mua=kq["bang_theo_mua"],
+        bang_theo_nam_mua=kq["bang_theo_nam_mua"],
+        thu_muc_ra=hinh_dir,
+        config=cau_hinh,
     )
+    ds_hinh = [duong_dan_tuong_doi(p) for p in (anh_gdp + anh_nam + anh_mua)]
+    NHAT_KY.info("Ve bieu do xong: %d tep PNG trong '%s'.", len(ds_hinh), hinh_dir)
+    return ds_hinh
 
-    danh_sach_hinh_da_luu = [
-        duong_dan_tuong_doi(p) for p in (anh_gdp + anh_nam + anh_mua)
-    ]
 
-    print("\nĐã lưu biểu đồ hoàn tất.")
+def ghi_tom_tat_json(
+    cau_hinh: dict[str, Any],
+    duong_dan_nguon: dict[str, Path],
+    so_dong_tho: int,
+    so_dong_sach: int,
+    thong_ke: dict[str, int],
+    kq_pt: dict[str, Any],
+    ds_hinh: list[str],
+    thoi_gian_giay: float,
+) -> Path:
+    """Tao va luu tep ket_qua/tom_tat.json ma hoa UTF-8 dung khuon Muc 5.4.
 
-    # =========================================================
-    # 9. TẠO KẾT QUẢ JSON THEO SCHEMA
-    # =========================================================
+    Tham so:
+        cau_hinh: Tu dien cau hinh YAML.
+        duong_dan_nguon: Duong dan 3 nguon du lieu dau vao.
+        so_dong_tho: Tong so dong tho truoc lam sach.
+        so_dong_sach: Tong so dong sach sau lam sach.
+        thong_ke: Tu dien 4 khoa thong ke lam sach.
+        kq_pt: Ket qua tu chay_giai_doan_phan_tich.
+        ds_hinh: Danh sach duong dan cac bieu do PNG.
+        thoi_gian_giay: Tong thoi gian chay tinh bang giay.
 
-    cau_hoi_nghien_cuu = (
-        cau_hinh.get("cau_hoi")
-        or (
-            "Giai đoạn 2000–2025, tỷ trọng điện tái tạo trung vị chênh lệch "
-            "bao nhiêu điểm phần trăm giữa các nhóm quốc gia phân tầng theo GDP "
-            "bình quân đầu người (PPP, giá cố định 2021), đồng thời cơ cấu các "
-            "nguồn phát điện chính (thủy điện, gió, mặt trời, hóa thạch) biến "
-            "động ra sao theo năm và theo mùa?"
-        )
-    )
+    Tra ve:
+        Duong dan Path tro toi tep tom_tat.json da luu.
+
+    Ngoai le:
+        Khong phat ngoai le chu dong.
+    """
+    bang_co_cau_gdp = kq_pt["bang_co_cau_gdp"]
+    tom_tat_gdp = kq_pt["tom_tat_gdp"]
+    pt_gdp = kq_pt["pt_gdp"]
+    bang_theo_nam = kq_pt["bang_theo_nam"]
+    bang_theo_mua = kq_pt["bang_theo_mua"]
+    bang_theo_nam_mua = kq_pt["bang_theo_nam_mua"]
+    tom_tat_mua = kq_pt["tom_tat_mua"]
+
+    nam_dau = bang_theo_nam.iloc[0]
+    nam_cuoi = bang_theo_nam.iloc[-1]
+    cac_nam_gdp = sorted(pt_gdp.du_lieu["Year"].dropna().unique())
+    cac_nam_nam = sorted(bang_theo_nam["Year"].dropna().unique())
+    cac_nam_mua = sorted(bang_theo_nam_mua["Year"].dropna().unique())
 
     anh_xa_cot = {
         "tai_tao": "Renewable Share",
         "thuy_dien": "Hydro Share",
         "gio": "Wind Share",
         "mat_troi": "Solar Share",
-        "hoa_thach": "Fossil Share"
+        "hoa_thach": "Fossil Share",
     }
-
-    ty_trong_theo_mua = {}
+    ty_trong_theo_mua: dict[str, dict[str, float | None]] = {}
     for _, dong in bang_theo_mua.iterrows():
-        mua = xac_dinh_mua(dong["Season"])
+        mua = xac_dinh_khoa_mua(dong["Season"])
         if mua is None:
-            print(f"Cảnh báo: Không nhận diện được mùa {dong['Season']}")
             continue
-
         ty_trong_theo_mua[mua] = {
             ten: gia_tri_so(dong[cot])
             for ten, cot in anh_xa_cot.items()
             if cot in dong.index
         }
 
-    # Chuẩn hóa tên mùa cao nhất / thấp nhất về khóa (xuan/ha/thu/dong) nếu ánh xạ được
-    mua_cao_nhat_raw = tom_tat_mua.get("mua_tai_tao_cao_nhat")
-    mua_thap_nhat_raw = tom_tat_mua.get("mua_tai_tao_thap_nhat")
-    mua_cao_nhat = xac_dinh_mua(mua_cao_nhat_raw) or mua_cao_nhat_raw
-    mua_thap_nhat = xac_dinh_mua(mua_thap_nhat_raw) or mua_thap_nhat_raw
+    mua_cao_raw = tom_tat_mua.get("mua_tai_tao_cao_nhat")
+    mua_thap_raw = tom_tat_mua.get("mua_tai_tao_thap_nhat")
+    mua_cao = xac_dinh_khoa_mua(mua_cao_raw) or mua_cao_raw
+    mua_thap = xac_dinh_khoa_mua(mua_thap_raw) or mua_thap_raw
+
+    trung_vi_nhom: dict[str, float | None] = {}
+    for chi_so, nhom in enumerate(pt_gdp.nhan_nhom_gdp):
+        loc = bang_co_cau_gdp.loc[
+            bang_co_cau_gdp["gdp_tier"] == nhom, "renewable_trung_vi_pct"
+        ]
+        trung_vi_nhom[f"Q{chi_so + 1}"] = (
+            None if loc.empty else gia_tri_so(loc.iloc[0])
+        )
+
+    cau_hoi = str(
+        cau_hinh.get("cau_hoi")
+        or (
+            "Giai doan 2000-2025, ty trong dien tai tao trung vi chenh lech "
+            "bao nhieu diem phan tram giua cac nhom quoc gia phan tang theo GDP "
+            "binh quan dau nguoi (PPP, gia co dinh 2021), dong thoi co cau cac "
+            "nguon phat dien chinh (thuy dien, gio, mat troi, hoa thach) bien "
+            "dong ra sao theo nam va theo mua?"
+        )
+    )
 
     ket_qua_chi_tiet = {
-        "cau_hoi_nghien_cuu": cau_hoi_nghien_cuu,
         "pham_vi_du_lieu": {
             "phan_tich_gdp": {
                 "nam_bat_dau": int(min(cac_nam_gdp)),
                 "nam_ket_thuc": int(max(cac_nam_gdp)),
-                "so_nam_hop_le": int(len(cac_nam_gdp))
+                "so_nam_hop_le": int(len(cac_nam_gdp)),
             },
             "phan_tich_nam": {
                 "nam_bat_dau": int(min(cac_nam_nam)),
-                "nam_ket_thuc": int(max(cac_nam_nam))
+                "nam_ket_thuc": int(max(cac_nam_nam)),
             },
             "phan_tich_mua": {
                 "nam_bat_dau": int(min(cac_nam_mua)),
-                "nam_ket_thuc": int(max(cac_nam_mua))
-            }
+                "nam_ket_thuc": int(max(cac_nam_mua)),
+            },
         },
         "chenh_lech_theo_gdp": {
             "don_vi": "diem_phan_tram",
@@ -439,21 +656,7 @@ def main():
             "chenh_lech_nho_nhat": gia_tri_so(
                 tom_tat_gdp.get("chenh_lech_thap_nhat_diem_pt")
             ),
-            "trung_vi_ty_trong_tai_tao_theo_nhom_pct": {
-                f"Q{i + 1}": (
-                    gia_tri_so(
-                        bang_co_cau_gdp.loc[
-                            bang_co_cau_gdp["gdp_tier"] == nhom,
-                            "renewable_trung_vi_pct"
-                        ].iloc[0]
-                    )
-                    if not bang_co_cau_gdp.loc[
-                        bang_co_cau_gdp["gdp_tier"] == nhom
-                    ].empty
-                    else None
-                )
-                for i, nhom in enumerate(pt_gdp.nhan_nhom_gdp)
-            }
+            "trung_vi_ty_trong_tai_tao_theo_nhom_pct": trung_vi_nhom,
         },
         "bien_dong_theo_nam": {
             "don_vi": "phan_tram_va_diem_phan_tram",
@@ -467,19 +670,17 @@ def main():
                 "thay_doi_diem_pt": gia_tri_so(
                     nam_cuoi["ty_trong_thuy_dien_khu_vuc_pct"]
                     - nam_dau["ty_trong_thuy_dien_khu_vuc_pct"]
-                )
+                ),
             },
             "gio": {
-                "ty_trong_dau_ky_pct": gia_tri_so(
-                    nam_dau["ty_trong_gio_khu_vuc_pct"]
-                ),
+                "ty_trong_dau_ky_pct": gia_tri_so(nam_dau["ty_trong_gio_khu_vuc_pct"]),
                 "ty_trong_cuoi_ky_pct": gia_tri_so(
                     nam_cuoi["ty_trong_gio_khu_vuc_pct"]
                 ),
                 "thay_doi_diem_pt": gia_tri_so(
                     nam_cuoi["ty_trong_gio_khu_vuc_pct"]
                     - nam_dau["ty_trong_gio_khu_vuc_pct"]
-                )
+                ),
             },
             "mat_troi": {
                 "ty_trong_dau_ky_pct": gia_tri_so(
@@ -491,7 +692,7 @@ def main():
                 "thay_doi_diem_pt": gia_tri_so(
                     nam_cuoi["ty_trong_mat_troi_khu_vuc_pct"]
                     - nam_dau["ty_trong_mat_troi_khu_vuc_pct"]
-                )
+                ),
             },
             "hoa_thach": {
                 "ty_trong_dau_ky_pct": gia_tri_so(
@@ -503,114 +704,186 @@ def main():
                 "thay_doi_diem_pt": gia_tri_so(
                     nam_cuoi["ty_trong_hoa_thach_khu_vuc_pct"]
                     - nam_dau["ty_trong_hoa_thach_khu_vuc_pct"]
-                )
-            }
+                ),
+            },
         },
         "bien_dong_theo_mua": {
             "don_vi": "phan_tram",
             "ty_trong_theo_mua": ty_trong_theo_mua,
-            "mua_tai_tao_cao_nhat": mua_cao_nhat,
-            "mua_tai_tao_thap_nhat": mua_thap_nhat,
+            "mua_tai_tao_cao_nhat": mua_cao,
+            "mua_tai_tao_thap_nhat": mua_thap,
             "chenh_lech_tai_tao_cao_nhat_thap_nhat_diem_pt": gia_tri_so(
                 tom_tat_mua.get("chenh_lech_tai_tao_giua_mua_diem_pt")
-            )
-        }
+            ),
+        },
     }
 
-    # Đọc các khóa metadata từ cau_hinh.yaml nếu có, nếu không dùng giá trị mặc định / hàm có sẵn
-    nhom_val = str(cau_hinh.get("nhom", 24))
-    thanh_vien_val = [
-        str(tv) for tv in cau_hinh.get("thanh_vien", ["24280053", "24280070", "24280074", "24280092"])
-    ]
-    nguon_du_lieu_val = cau_hinh.get(
-        "nguon_du_lieu",
-        [
+    noi_dung_json = {
+        "nhom": str(cau_hinh.get("nhom", "24")),
+        "thanh_vien": [
+            str(tv)
+            for tv in cau_hinh.get(
+                "thanh_vien", ["24280053", "24280070", "24280074", "24280092"]
+            )
+        ],
+        "cau_hoi": cau_hoi,
+        "nguon_du_lieu": [
             {
                 "ten": "Ember Yearly Electricity Generation",
                 "loai": "csv",
-                "duong_dan": duong_dan_tuong_doi(path_yearly),
+                "duong_dan": duong_dan_tuong_doi(duong_dan_nguon["yearly"]),
             },
             {
                 "ten": "Ember Monthly Electricity Generation",
                 "loai": "csv",
-                "duong_dan": duong_dan_tuong_doi(path_monthly),
+                "duong_dan": duong_dan_tuong_doi(duong_dan_nguon["monthly"]),
             },
             {
                 "ten": "World Bank GDP per capita, PPP (constant 2021 international $)",
                 "loai": "json",
-                "duong_dan": duong_dan_tuong_doi(path_wb),
+                "duong_dan": duong_dan_tuong_doi(duong_dan_nguon["world_bank"]),
             },
         ],
-    )
-    seed_val = int(cau_hinh.get("seed", 2026))
-    phien_ban_python_val = str(cau_hinh.get("phien_ban_python", platform.python_version()))
-    thoi_gian_chay_giay = round(time.perf_counter() - thoi_diem_bat_dau, 2)
-
-    du_lieu_json_cuoi = {
-        "nhom": nhom_val,
-        "thanh_vien": thanh_vien_val,
-        "cau_hoi": cau_hoi_nghien_cuu,
-        "nguon_du_lieu": nguon_du_lieu_val,
         "so_dong_tho": so_dong_tho,
         "so_dong_sach": so_dong_sach,
-        "thong_ke_lam_sach": thong_ke_tong_hop,
+        "thong_ke_lam_sach": thong_ke,
         "ket_qua": ket_qua_chi_tiet,
-        "hinh": danh_sach_hinh_da_luu,
-        "bang": danh_sach_bang_da_luu,
-        "seed": seed_val,
-        "phien_ban_python": phien_ban_python_val,
-        "thoi_gian_chay_giay": thoi_gian_chay_giay,
+        "hinh": ds_hinh,
+        "bang": kq_pt["ds_bang"],
+        "seed": int(cau_hinh.get("seed", 2026)),
+        "phien_ban_python": platform.python_version(),
+        "thoi_gian_chay_giay": round(thoi_gian_giay, 2),
     }
 
-    # =========================================================
-    # 10. XUẤT FILE JSON
-    # =========================================================
-
-    duong_dan_json = PROJECT_ROOT / cfg_duong_dan.get(
-        "tom_tat", "ket_qua/tom_tat.json"
+    duong_dan_json = PROJECT_ROOT / str(
+        cau_hinh.get("duong_dan", {}).get("tom_tat", "ket_qua/tom_tat.json")
     )
     duong_dan_json.parent.mkdir(parents=True, exist_ok=True)
-
-    with open(
-        duong_dan_json,
-        "w",
-        encoding="utf-8"
-    ) as f:
+    with duong_dan_json.open("w", encoding="utf-8") as tep:
         json.dump(
-            du_lieu_json_cuoi,
-            f,
+            noi_dung_json,
+            tep,
             ensure_ascii=False,
             indent=4,
             allow_nan=False,
-            default=chuyen_json
+            default=chuyen_json,
         )
+    NHAT_KY.info("Da ghi tom tat JSON tai '%s'.", duong_dan_tuong_doi(duong_dan_json))
+    return duong_dan_json
 
-    # =========================================================
-    # 11. IN KẾT QUẢ
-    # =========================================================
 
-    print("\n" + "=" * 60)
-    print("HOÀN THÀNH PHÂN TÍCH")
-    print("=" * 60)
+def phan_tich_tham_so(argv: list[str] | None = None) -> argparse.Namespace:
+    """Phan tich tham so dong lenh cho chay.py bang argparse.
 
-    print(f"Phạm vi GDP: {min(cac_nam_gdp)}-{max(cac_nam_gdp)}")
-    print(f"Phạm vi năm: {min(cac_nam_nam)}-{max(cac_nam_nam)}")
-    print(f"Phạm vi mùa: {min(cac_nam_mua)}-{max(cac_nam_mua)}")
+    Tham so:
+        argv: Danh sach tham so tuy chon de phuc vu kiem thu.
 
-    print(
-        "\nTrung vị chênh lệch Q4-Q1:",
-        du_lieu_json_cuoi["ket_qua"]["chenh_lech_theo_gdp"]["trung_vi_chenh_lech_q4_q1"],
-        "điểm phần trăm"
+    Tra ve:
+        Doi tuong Namespace chua giai_doan va cau_hinh.
+
+    Ngoai le:
+        SystemExit: Khi nguoi dung truyen tham so khong hop le.
+    """
+    bo_doc = argparse.ArgumentParser(
+        description="Chay quy trinh phan tich co cau dien va GDP PPP."
     )
-    print(f"Thời gian chạy: {thoi_gian_chay_giay} giây")
-    print(f"\nFile JSON: {duong_dan_json}")
+    bo_doc.add_argument(
+        "--giai-doan",
+        choices=CAC_GIAI_DOAN,
+        default="tat-ca",
+        help="Chon giai doan can chay (nap, lam-sach, phan-tich, bieu-do, tat-ca).",
+    )
+    bo_doc.add_argument(
+        "--cau-hinh",
+        default="cau_hinh.yaml",
+        help="Duong dan toi tep cau_hinh.yaml (mac dinh: cau_hinh.yaml).",
+    )
+    return bo_doc.parse_args(argv)
 
-    return du_lieu_json_cuoi
 
+def main(argv: list[str] | None = None) -> int:
+    """Ham dieu phoi chinh cua chuong trinh chay qua dong lenh.
 
-# =============================================================
-# 12. CHẠY CHƯƠNG TRÌNH
-# =============================================================
+    Tham so:
+        argv: Danh sach tham so dong lenh tuy chon.
+
+    Tra ve:
+        Ma thoat chuong trinh (0 neu thanh cong, 1 neu co loi).
+
+    Ngoai le:
+        Khong de ngoai le tran ra man hinh duoi dang truy vet.
+    """
+    tham_so = phan_tich_tham_so(argv)
+    bat_dau = time.perf_counter()
+
+    try:
+        tep_cfg = Path(tham_so.cau_hinh)
+        if not tep_cfg.is_absolute():
+            tep_cfg = PROJECT_ROOT / tep_cfg
+        ql = QuanLyCauHinh(tep_cfg)
+        cau_hinh = ql.du_lieu
+
+        tep_log = PROJECT_ROOT / str(
+            cau_hinh.get("duong_dan", {}).get("nhat_ky", "ket_qua/nhat_ky.log")
+        )
+        thiet_lap_nhat_ky(tep_log)
+        np.random.seed(int(cau_hinh.get("seed", 2026)))
+        NHAT_KY.info("Bat dau chay giai doan '%s'.", tham_so.giai_doan)
+
+        if tham_so.giai_doan == "nap":
+            chay_giai_doan_nap(cau_hinh)
+            print("[xong] nap")
+        elif tham_so.giai_doan == "lam-sach":
+            chay_giai_doan_lam_sach(cau_hinh)
+            print("[xong] lam-sach")
+        elif tham_so.giai_doan == "phan-tich":
+            chay_giai_doan_phan_tich(cau_hinh)
+            print("[xong] phan-tich")
+        elif tham_so.giai_doan == "bieu-do":
+            chay_giai_doan_bieu_do(cau_hinh)
+            print("[xong] bieu-do")
+        else:
+            df_y_tho, df_m_tho, df_wb_tho, dd_nguon = chay_giai_doan_nap(cau_hinh)
+            print("[xong] nap")
+
+            (
+                df_y_sach,
+                df_m_sach,
+                df_wb_sach,
+                thong_ke,
+                so_dong_tho,
+                so_dong_sach,
+            ) = chay_giai_doan_lam_sach(
+                cau_hinh, du_lieu_tho=(df_y_tho, df_m_tho, df_wb_tho)
+            )
+            print("[xong] lam-sach")
+
+            kq_pt = chay_giai_doan_phan_tich(
+                cau_hinh, du_lieu_sach=(df_y_sach, df_m_sach, df_wb_sach)
+            )
+            print("[xong] phan-tich")
+
+            ds_hinh = chay_giai_doan_bieu_do(cau_hinh, kq_phan_tich=kq_pt)
+            print("[xong] bieu-do")
+
+            ghi_tom_tat_json(
+                cau_hinh=cau_hinh,
+                duong_dan_nguon=dd_nguon,
+                so_dong_tho=so_dong_tho,
+                so_dong_sach=so_dong_sach,
+                thong_ke=thong_ke,
+                kq_pt=kq_pt,
+                ds_hinh=ds_hinh,
+                thoi_gian_giay=time.perf_counter() - bat_dau,
+            )
+            print("[xong] tat-ca")
+
+        return 0
+    except (CauHinhError, LoiDuLieu, OSError, KeyError, ValueError) as exc:
+        NHAT_KY.error("Chuong trinh dung do loi: %s", exc)
+        sys.stderr.write(f"[loi] {exc}\n")
+        return 1
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -7,11 +7,31 @@ import yaml
 
 
 class CauHinhError(Exception):
-    """Loi khi tep cau hinh khong ton tai, sai cu phap hoac sai gia tri."""
+    """Loi khi tep cau hinh khong ton tai, sai cu phap hoac sai gia tri.
+
+    Tham so:
+        thong_bao: Mo ta chi tiet loi cau hinh.
+
+    Tra ve:
+        Khong tra ve gia tri.
+
+    Ngoai le:
+        Khong phat ngoai le phu.
+    """
 
 
 class QuanLyCauHinh:
-    """Doc, kiem tra va cung cap tham so cau hinh cua du an."""
+    """Doc, kiem tra va cung cap tham so cau hinh cua du an.
+
+    Tham so:
+        duong_dan: Duong dan toi tep cau_hinh.yaml.
+
+    Tra ve:
+        Doi tuong QuanLyCauHinh.
+
+    Ngoai le:
+        CauHinhError: Khi tep khong ton tai, loi cu phap YAML hoac thieu khoa.
+    """
 
     def __init__(self, duong_dan: str | Path) -> None:
         """Khoi tao bo quan ly cau hinh va kiem tra tinh hop le cua tep.
