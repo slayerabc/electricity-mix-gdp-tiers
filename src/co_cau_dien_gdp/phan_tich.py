@@ -3483,3 +3483,80 @@ def phan_tich_xu_huong_nam(
         "bang_quoc_gia": bang_quoc_gia,
         "quoc_gia_tieu_bieu": tieu_bieu,
     }
+
+
+def tra_loi_cau_hoi(
+    tong_hop: TongHopDienGdp,
+    theo: list[str],
+) -> dict[str, dict[str, Any]]:
+    """Chay cac phan tich theo nhom cau hoi ('gdp', 'nam', 'mua') tu TongHopDienGdp.
+
+    Tham so:
+        tong_hop: Doi tuong TongHopDienGdp (da nap du lieu va cau hinh).
+        theo: Danh sach nhom can phan tich, ho tro: 'gdp', 'nam', 'mua'.
+
+    Tra ve:
+        Tu dien lồng nhau dang {nhom: {ten_ket_qua: DataFrame | dict | list}}.
+
+    Ngoai le:
+        LoiDinhDangDuLieu: Khi 'tong_hop' khong hop le hoac 'theo' chua gia tri la.
+        LoiDuLieuRong: Khi du lieu dau vao rong.
+        LoiThieuCot: Khi thieu cot bat buoc.
+    """
+    if not isinstance(tong_hop, TongHopDienGdp):
+        raise LoiDinhDangDuLieu("tong_hop phai la doi tuong TongHopDienGdp.")
+
+    ds_theo = [str(item).strip().lower() for item in theo]
+    hop_le = {"gdp", "nam", "mua"}
+    khong_hop_le = [x for x in ds_theo if x not in hop_le]
+    if khong_hop_le:
+        raise LoiDinhDangDuLieu(
+            f"Tham so 'theo' chua gia tri khong hop le: {khong_hop_le}. "
+            f"Chi ho tro: {sorted(hop_le)}."
+        )
+
+    cau_hinh = tong_hop.config
+    ket_qua: dict[str, dict[str, Any]] = {}
+
+    if "gdp" in ds_theo or "nam" in ds_theo:
+        df_merged = tong_hop.tong_hop_quy_trinh()
+
+    if "gdp" in ds_theo:
+        pt_gdp = PhanTichNhomGdp(df_gdp=df_merged, cau_hinh=cau_hinh)
+        du_lieu_gdp = pt_gdp.du_lieu
+        ket_qua["gdp"] = {
+            "bang_trung_vi_gdp": pt_gdp.trung_vi_tai_tao_theo_nam(),
+            "bang_chenh_lech_gdp": pt_gdp.chenh_lech_q4_q1_theo_nam(),
+            "bang_co_cau_gdp": pt_gdp.so_sanh_co_cau_nguon_theo_nhom(theo_nam=False),
+            "tom_tat_gdp": pt_gdp.phan_tich_bien_dong_chenh_lech(),
+            "cac_nam_gdp": sorted(du_lieu_gdp["Year"].dropna().unique()),
+        }
+
+    if "nam" in ds_theo:
+        pt_nam = PhanTichXuHuongNam(df_nam=df_merged, cau_hinh=cau_hinh)
+        bang_theo_nam = (
+            pt_nam.thong_ke_co_cau_theo_nam()
+            .sort_values("Year")
+            .reset_index(drop=True)
+        )
+        ket_qua["nam"] = {
+            "bang_theo_nam": bang_theo_nam,
+            "bang_bien_dong_nam": pt_nam.tim_bien_dong_chu_y(bang_nam=bang_theo_nam),
+            "bang_quoc_gia_tieu_bieu": pt_nam.so_sanh_quoc_gia(),
+            "nam_dau": bang_theo_nam.iloc[0],
+            "nam_cuoi": bang_theo_nam.iloc[-1],
+            "cac_nam_nam": sorted(bang_theo_nam["Year"].dropna().unique()),
+        }
+
+    if "mua" in ds_theo:
+        pt_mua = PhanTichTheoMua(bo_tong_hop=tong_hop, config=cau_hinh)
+        ket_qua_mua = pt_mua.chay_phan_tich(df=tong_hop.df_monthly, ghi_tep=False)
+        bang_theo_nam_mua = ket_qua_mua["bang_theo_nam_mua"]
+        ket_qua["mua"] = {
+            "bang_theo_mua": ket_qua_mua["bang_theo_mua"],
+            "bang_theo_nam_mua": bang_theo_nam_mua,
+            "tom_tat_mua": ket_qua_mua["khac_biet"],
+            "cac_nam_mua": sorted(bang_theo_nam_mua["Year"].dropna().unique()),
+        }
+
+    return ket_qua
