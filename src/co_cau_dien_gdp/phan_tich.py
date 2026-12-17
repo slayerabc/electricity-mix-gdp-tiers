@@ -1204,7 +1204,7 @@ class TongHopDienGdp:
     # -----------------------------------------------------------------------
     # Chay toan bo quy trinh
     # -----------------------------------------------------------------------
-    def tong_hop(self, tu_du_lieu_thang: bool = True) -> pd.DataFrame:
+    def tong_hop_quy_trinh(self, tu_du_lieu_thang: bool = True) -> pd.DataFrame:
         """Chay lan luot: tong hop/chuan bi theo nam -> tinh ty trong -> ghep GDP.
 
         Tham so:

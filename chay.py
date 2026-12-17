@@ -231,7 +231,7 @@ def main():
         config=cau_hinh
     )
 
-    df_merged = tong_hop.tong_hop()
+    df_merged = tong_hop.tong_hop_quy_trinh()
 
     print("\nTổng hợp dữ liệu hoàn tất.")
     print(f"Số dòng dữ liệu: {len(df_merged):,}")
