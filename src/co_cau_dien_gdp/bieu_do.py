@@ -1487,3 +1487,62 @@ def ve_bieu_do_nam(
     """
     bo_ve = VeBieuDoNam(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
     return bo_ve.ve_tat_ca(bang_nam=bang_nam, bang_tieu_bieu=bang_tieu_bieu)
+
+def ve_bieu_do(
+    ket_qua: dict[str, dict[str, Any]],
+    thu_muc_ra: str | Path | None = None,
+    cau_hinh: QuanLyCauHinh | dict[str, Any] | str | Path | None = None,
+) -> list[Path]:
+    """Ve tat ca bieu do tu ket qua cua tra_loi_cau_hoi() va luu vao thu_muc_ra.
+
+    Tham so:
+        ket_qua: Tu dien long nhau dang {'gdp': {...}, 'nam': {...}, 'mua': {...}}
+            tra ve tu ham tra_loi_cau_hoi().
+        thu_muc_ra: Thu muc luu tep PNG; neu None lay tu cau_hinh.yaml.
+        cau_hinh: QuanLyCauHinh, dict, duong dan cau_hinh.yaml hoac None.
+
+    Tra ve:
+        Danh sach cac doi tuong Path tro toi tep PNG da luu.
+
+    Ngoai le:
+        LoiDinhDangDuLieu: Khi ket_qua khong dung dinh dang dict.
+        LoiDuLieuRong: Khi bang du lieu con bi rong.
+        LoiThieuCot: Khi bang du lieu thieu cot bat buoc.
+    """
+    if not isinstance(ket_qua, dict):
+        raise LoiDinhDangDuLieu("Tham so 'ket_qua' phai la mot dict.")
+
+    danh_sach_hinh_da_luu: list[Path] = []
+
+    if "gdp" in ket_qua:
+        gdp = ket_qua["gdp"]
+        anh_gdp = ve_bieu_do_gdp(
+            bang_trung_vi=gdp["bang_trung_vi_gdp"],
+            bang_chenh_lech=gdp["bang_chenh_lech_gdp"],
+            bang_co_cau=gdp["bang_co_cau_gdp"],
+            thu_muc_ra=thu_muc_ra,
+            cau_hinh=cau_hinh,
+        )
+        danh_sach_hinh_da_luu.extend(anh_gdp)
+
+    if "nam" in ket_qua:
+        nam = ket_qua["nam"]
+        anh_nam = ve_bieu_do_nam(
+            bang_nam=nam["bang_theo_nam"],
+            bang_tieu_bieu=nam["bang_quoc_gia_tieu_bieu"],
+            thu_muc_ra=thu_muc_ra,
+            cau_hinh=cau_hinh,
+        )
+        danh_sach_hinh_da_luu.extend(anh_nam)
+
+    if "mua" in ket_qua:
+        mua = ket_qua["mua"]
+        anh_mua = ve_bieu_do_mua(
+            bang_theo_mua=mua["bang_theo_mua"],
+            bang_theo_nam_mua=mua["bang_theo_nam_mua"],
+            thu_muc_ra=thu_muc_ra,
+            config=cau_hinh,
+        )
+        danh_sach_hinh_da_luu.extend(anh_mua)
+
+    return danh_sach_hinh_da_luu
