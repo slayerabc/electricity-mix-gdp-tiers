@@ -580,15 +580,13 @@ class BoNapWorldBankApi(BoNapDuLieu):
             (tach_url.scheme, tach_url.netloc, tach_url.path, chuoi_truy_van, "")
         )
 
-    def _goi_mot_trang(self, trang: int) -> object:
-        """Gui yeu cau HTTP GET lay mot trang JSON, co thu lai khi loi mang."""
-        url_trang = self._tao_url_trang(trang=trang)
+    def _tai_noi_dung_trang(self, url_trang: str, trang: int) -> bytes:
+        """Gui yeu cau HTTP GET lay noi dung tho cua mot trang, co thu lai."""
         yeu_cau = urllib_request.Request(
-            url_trang,
-            headers={"User-Agent": "co-cau-dien-gdp/1.0"},
+            url_trang, headers={"User-Agent": "co-cau-dien-gdp/1.0"}
         )
-
         loi_cuoi: Exception | None = None
+
         for lan_thu in range(1, self._so_lan_thu_lai + 1):
             try:
                 with urllib_request.urlopen(
@@ -600,8 +598,7 @@ class BoNapWorldBankApi(BoNapDuLieu):
                             f"World Bank API tra ve ma HTTP {ma_trang_thai} "
                             f"tai trang {trang}."
                         )
-                    du_lieu_tho = phan_hoi.read()
-                break
+                    return phan_hoi.read()
             except urllib_error.HTTPError as loi:
                 if 400 <= loi.code < 500:
                     raise LoiKetNoiApi(
@@ -611,29 +608,26 @@ class BoNapWorldBankApi(BoNapDuLieu):
                 loi_cuoi = loi
                 NHAT_KY.warning(
                     "Loi HTTP %s tai trang %d (lan thu %d/%d).",
-                    loi.code,
-                    trang,
-                    lan_thu,
-                    self._so_lan_thu_lai,
+                    loi.code, trang, lan_thu, self._so_lan_thu_lai,
                 )
             except (urllib_error.URLError, TimeoutError, OSError) as loi:
                 loi_cuoi = loi
                 NHAT_KY.warning(
                     "Loi ket noi World Bank API tai trang %d (lan thu %d/%d): %s",
-                    trang,
-                    lan_thu,
-                    self._so_lan_thu_lai,
-                    loi,
+                    trang, lan_thu, self._so_lan_thu_lai, loi,
                 )
-        else:
-            raise LoiKetNoiApi(
-                f"Khong the ket noi World Bank API tai trang {trang} sau "
-                f"{self._so_lan_thu_lai} lan thu: {loi_cuoi}"
-            ) from loi_cuoi
 
+        raise LoiKetNoiApi(
+            f"Khong the ket noi World Bank API tai trang {trang} sau "
+            f"{self._so_lan_thu_lai} lan thu: {loi_cuoi}"
+        ) from loi_cuoi
+
+    def _goi_mot_trang(self, trang: int) -> object:
+        """Lay mot trang du lieu tu World Bank API va giai ma JSON."""
+        url_trang = self._tao_url_trang(trang=trang)
+        du_lieu_tho = self._tai_noi_dung_trang(url_trang=url_trang, trang=trang)
         try:
-            noi_dung = du_lieu_tho.decode("utf-8")
-            return json.loads(noi_dung)
+            return json.loads(du_lieu_tho.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as loi:
             raise LoiDinhDangDuLieu(
                 f"Phan hoi World Bank API tai trang {trang} khong phai JSON hop le."

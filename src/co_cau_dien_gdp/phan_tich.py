@@ -1530,6 +1530,36 @@ class PhanTichNhomGdp:
             )
         return df_gdp.copy(), cot_nam
 
+    def _loc_dong_hop_le(
+        self,
+        bang: pd.DataFrame,
+        bc: dict[str, int],
+    ) -> pd.DataFrame:
+        """Thong ke va loai dong thieu gdp_tier, mau so <= 0 hoac ty trong bat thuong."""
+        thieu_tier = bang["gdp_tier"].isna() | (
+            ~bang["gdp_tier"].isin(self._nhan_nhom_gdp)
+        )
+        thieu_tai_tao = bang["Renewable Share"].isna()
+        mau_so_khong_duong = bang["Total Generation"].isna() | (
+            bang["Total Generation"] <= 0
+        )
+        ty_trong_bat_thuong = (bang["Renewable Share"] < 0) | (
+            bang["Renewable Share"] > 100.0001
+        )
+
+        bc["so_dong_thieu_hoac_sai_gdp_tier"] = int(thieu_tier.sum())
+        bc["so_dong_thieu_renewable_share"] = int(thieu_tai_tao.sum())
+        bc["so_dong_mau_so_khong_duong"] = int(mau_so_khong_duong.sum())
+        bc["so_dong_ty_trong_bat_thuong"] = int(ty_trong_bat_thuong.sum())
+
+        loai = thieu_tier | thieu_tai_tao | mau_so_khong_duong | ty_trong_bat_thuong
+        ket_qua = bang[~loai].copy()
+        if ket_qua.empty:
+            raise LoiDuLieuRong(
+                "Khong con ban ghi hop le nao sau khi loc du lieu thieu va bat thuong."
+            )
+        return ket_qua
+
     def _chuan_bi_du_lieu(self, df_gdp: pd.DataFrame) -> pd.DataFrame:
         """Chuan hoa khoa, kiem tra trung, loc thieu/bat thuong va gioi han nam."""
         bang, cot_nam = self._kiem_tra_cot_dau_vao(df_gdp)
@@ -1559,9 +1589,10 @@ class PhanTichNhomGdp:
         if bang["Renewable Share"].isna().all():
             raise LoiDinhDangDuLieu("Cot 'Renewable Share' toan gia tri thieu.")
 
-        # Loc trong giai doan nam cau hinh (2000-2025)
-        hop_le_nam = bang["Year"].notna() & (bang["Year"] >= self._nam_bat_dau) & (
-            bang["Year"] <= self._nam_ket_thuc
+        hop_le_nam = (
+            bang["Year"].notna()
+            & (bang["Year"] >= self._nam_bat_dau)
+            & (bang["Year"] <= self._nam_ket_thuc)
         )
         bc["so_dong_ngoai_khoang_nam"] = int((~hop_le_nam).sum())
         bang = bang[hop_le_nam].copy()
@@ -1572,28 +1603,7 @@ class PhanTichNhomGdp:
                 "Phat hien ban ghi trung khoa (iso3, Year) trong bang dau vao."
             )
 
-        # Thong ke va loai thieu gdp_tier, nhom ngoai cau hinh, mau so <= 0, ty trong loi
-        thieu_tier = bang["gdp_tier"].isna() | (~bang["gdp_tier"].isin(self._nhan_nhom_gdp))
-        thieu_tai_tao = bang["Renewable Share"].isna()
-        mau_so_khong_duong = bang["Total Generation"].isna() | (
-            bang["Total Generation"] <= 0
-        )
-        ty_trong_bat_thuong = (bang["Renewable Share"] < 0) | (
-            bang["Renewable Share"] > 100.0001
-        )
-
-        bc["so_dong_thieu_hoac_sai_gdp_tier"] = int(thieu_tier.sum())
-        bc["so_dong_thieu_renewable_share"] = int(thieu_tai_tao.sum())
-        bc["so_dong_mau_so_khong_duong"] = int(mau_so_khong_duong.sum())
-        bc["so_dong_ty_trong_bat_thuong"] = int(ty_trong_bat_thuong.sum())
-
-        loai = thieu_tier | thieu_tai_tao | mau_so_khong_duong | ty_trong_bat_thuong
-        bang = bang[~loai].copy()
-        if bang.empty:
-            raise LoiDuLieuRong(
-                "Khong con ban ghi hop le nao sau khi loc du lieu thieu va bat thuong."
-            )
-
+        bang = self._loc_dong_hop_le(bang=bang, bc=bc)
         bc["so_dong_hop_le"] = int(len(bang))
         self._bao_cao_du_lieu_thieu = bc
         NHAT_KY.info(

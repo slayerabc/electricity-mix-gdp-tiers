@@ -896,34 +896,9 @@ class BoLamSachWorldBank(BoLamSachCoSo):
             wb_cfg, "cot_bat_buoc", "world_bank_api.cot_bat_buoc"
         )
 
-        nhom_gdp = self._lay_muc_dict(phan_tich, "nhom_gdp")
-        self._phuong_phap_nhom = self._doc_chuoi_khong_rong(
-            nhom_gdp, "phuong_phap", "phan_tich.nhom_gdp.phuong_phap"
-        ).lower()
-        if self._phuong_phap_nhom != "quartile":
-            raise LoiDinhDangDuLieu(
-                f"Phuong phap phan tang '{self._phuong_phap_nhom}' chua duoc ho tro."
-            )
-
-        if "so_nhom" not in nhom_gdp:
-            raise LoiDinhDangDuLieu(
-                "Thieu 'phan_tich.nhom_gdp.so_nhom' trong cau hinh."
-            )
-        self._so_nhom = self._kiem_tra_so_nguyen(
-            nhom_gdp["so_nhom"], "phan_tich.nhom_gdp.so_nhom"
+        self._phuong_phap_nhom, self._so_nhom, self._nhan_nhom_gdp = (
+            self._doc_cau_hinh_nhom_gdp(phan_tich)
         )
-        if self._so_nhom < 2:
-            raise LoiDinhDangDuLieu(
-                "Gia tri 'phan_tich.nhom_gdp.so_nhom' phai lon hon hoac bang 2."
-            )
-
-        self._nhan_nhom_gdp = self._doc_danh_sach_chuoi(
-            nhom_gdp, "nhan", "phan_tich.nhom_gdp.nhan"
-        )
-        if len(self._nhan_nhom_gdp) != self._so_nhom:
-            raise LoiDinhDangDuLieu(
-                f"Muc 'phan_tich.nhom_gdp.nhan' phai co dung {self._so_nhom} nhan."
-            )
 
         self._cot_dau_ra = self._doc_danh_sach_chuoi(
             cot_cfg, "world_bank_dau_ra", "cot.world_bank_dau_ra"
@@ -937,6 +912,40 @@ class BoLamSachWorldBank(BoLamSachCoSo):
             tep_cfg, "world_bank_sach", "tep_du_lieu.world_bank_sach"
         )
         self._ten_bo_du_lieu = "World Bank"
+
+    def _doc_cau_hinh_nhom_gdp(
+        self, phan_tich: dict[str, Any]
+    ) -> tuple[str, int, list[str]]:
+        """Doc va kiem tra phuong phap, so nhom va danh sach nhan phan tang GDP."""
+        nhom_gdp = self._lay_muc_dict(phan_tich, "nhom_gdp")
+        phuong_phap = self._doc_chuoi_khong_rong(
+            nhom_gdp, "phuong_phap", "phan_tich.nhom_gdp.phuong_phap"
+        ).lower()
+        if phuong_phap != "quartile":
+            raise LoiDinhDangDuLieu(
+                f"Phuong phap phan tang '{phuong_phap}' chua duoc ho tro."
+            )
+
+        if "so_nhom" not in nhom_gdp:
+            raise LoiDinhDangDuLieu(
+                "Thieu 'phan_tich.nhom_gdp.so_nhom' trong cau hinh."
+            )
+        so_nhom = self._kiem_tra_so_nguyen(
+            nhom_gdp["so_nhom"], "phan_tich.nhom_gdp.so_nhom"
+        )
+        if so_nhom < 2:
+            raise LoiDinhDangDuLieu(
+                "Gia tri 'phan_tich.nhom_gdp.so_nhom' phai lon hon hoac bang 2."
+            )
+
+        nhan = self._doc_danh_sach_chuoi(
+            nhom_gdp, "nhan", "phan_tich.nhom_gdp.nhan"
+        )
+        if len(nhan) != so_nhom:
+            raise LoiDinhDangDuLieu(
+                f"Muc 'phan_tich.nhom_gdp.nhan' phai co dung {so_nhom} nhan."
+            )
+        return phuong_phap, so_nhom, nhan
 
     @property
     def nhan_nhom_gdp(self) -> list[str]:
@@ -1007,6 +1016,15 @@ class BoLamSachWorldBank(BoLamSachCoSo):
         nguong_tren = q3 + he_so_iqr * iqr
         return int(((cot_gdp < nguong_duoi) | (cot_gdp > nguong_tren)).sum())
 
+    @staticmethod
+    def _da_chuan_hoa(cot_goc: pd.Series, cot_chuan: pd.Series) -> pd.Series:
+        """Danh dau cac dong co chuoi bi thay doi sau khi chuan hoa."""
+        return (
+            cot_goc.notna()
+            & cot_chuan.notna()
+            & (cot_goc.astype(str) != cot_chuan)
+        )
+
     def _chuan_hoa_cot_va_kieu(
         self,
         df: pd.DataFrame,
@@ -1022,22 +1040,17 @@ class BoLamSachWorldBank(BoLamSachCoSo):
                 f"Bang World Bank thieu cac cot bat buoc: {', '.join(cot_thieu)}."
             )
 
-        iso_goc_chuoi = _lam_sach_chuoi(df["countryiso3code"])
+        iso_goc = _lam_sach_chuoi(df["countryiso3code"])
         iso_chuan = _chuan_hoa_iso3(df["countryiso3code"])
         ten_chuan = _lam_sach_chuoi(df["country_name"])
         chi_so_chuan = _lam_sach_chuoi(df["indicator_id"])
 
-        iso_doi = (
-            df["countryiso3code"].notna()
-            & iso_chuan.notna()
-            & (df["countryiso3code"].astype(str) != iso_chuan)
+        tk["danh_muc_chuan_hoa"] = int(
+            (
+                self._da_chuan_hoa(df["countryiso3code"], iso_chuan)
+                | self._da_chuan_hoa(df["country_name"], ten_chuan)
+            ).sum()
         )
-        ten_doi = (
-            df["country_name"].notna()
-            & ten_chuan.notna()
-            & (df["country_name"].astype(str) != ten_chuan)
-        )
-        tk["danh_muc_chuan_hoa"] = int((iso_doi | ten_doi).sum())
 
         nam_goc = _lam_sach_chuoi(df["date"])
         year_so = pd.to_numeric(nam_goc, errors="coerce")
@@ -1046,10 +1059,11 @@ class BoLamSachWorldBank(BoLamSachCoSo):
         gdp_goc = _lam_sach_chuoi(df["value"])
         gdp_so = pd.to_numeric(gdp_goc, errors="coerce")
 
-        iso_sai = iso_goc_chuoi.notna() & iso_chuan.isna()
-        nam_sai = nam_goc.notna() & year_so.isna()
-        gdp_sai = gdp_goc.notna() & gdp_so.isna()
-        tk["kieu_sai"] = int(iso_sai.sum() + nam_sai.sum() + gdp_sai.sum())
+        tk["kieu_sai"] = int(
+            (iso_goc.notna() & iso_chuan.isna()).sum()
+            + (nam_goc.notna() & year_so.isna()).sum()
+            + (gdp_goc.notna() & gdp_so.isna()).sum()
+        )
 
         if year_so.isna().all():
             raise LoiDinhDangDuLieu("Cot 'date' khong co gia tri nam hop le nao.")

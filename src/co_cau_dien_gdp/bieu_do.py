@@ -329,6 +329,23 @@ class VeBieuDoGdp:
         fig.tight_layout()
         return self._luu_hinh(fig, ten_tep)
 
+    def _chon_cot_chenh_lech(self, bang_chenh_lech: pd.DataFrame) -> tuple[str, str]:
+        """Chon cot chenh lech Q4-Q1 neu co, nguoc lai dung cap cao-thap hien co."""
+        if bang_chenh_lech["chenh_lech_q4_q1_diem_pt"].notna().any():
+            return (
+                "chenh_lech_q4_q1_diem_pt",
+                f"{self._nhan_nhom_gdp[-1]} - {self._nhan_nhom_gdp[0]}",
+            )
+        cot_phu = "chenh_lech_cao_thap_hien_co_diem_pt"
+        if cot_phu in bang_chenh_lech.columns and bang_chenh_lech[cot_phu].notna().any():
+            dong_dau = bang_chenh_lech.dropna(subset=[cot_phu]).iloc[0]
+            nhan_cap = (
+                f"{dong_dau.get('nhom_cao_hien_co', 'Cao')} - "
+                f"{dong_dau.get('nhom_thap_hien_co', 'Thap')} (khong co Q1)"
+            )
+            return cot_phu, nhan_cap
+        raise LoiDuLieuRong("Khong co gia tri chenh lech hop le de ve bieu do.")
+
     def ve_chenh_lech_tai_tao_gdp(
         self,
         bang_chenh_lech: pd.DataFrame,
@@ -355,53 +372,28 @@ class VeBieuDoGdp:
             ["Year", "chenh_lech_q4_q1_diem_pt"],
             "chenh_lech_q4_q1",
         )
-        co_q4_q1 = bang_chenh_lech["chenh_lech_q4_q1_diem_pt"].notna().any()
-        if co_q4_q1:
-            cot_ve = "chenh_lech_q4_q1_diem_pt"
-            nhan_cap = f"{self._nhan_nhom_gdp[-1]} - {self._nhan_nhom_gdp[0]}"
-        elif (
-            "chenh_lech_cao_thap_hien_co_diem_pt" in bang_chenh_lech.columns
-            and bang_chenh_lech["chenh_lech_cao_thap_hien_co_diem_pt"].notna().any()
-        ):
-            cot_ve = "chenh_lech_cao_thap_hien_co_diem_pt"
-            dong_dau = bang_chenh_lech.dropna(subset=[cot_ve]).iloc[0]
-            nhan_cap = (
-                f"{dong_dau.get('nhom_cao_hien_co', 'Cao')} - "
-                f"{dong_dau.get('nhom_thap_hien_co', 'Thap')} (khong co Q1)"
-            )
-        else:
-            raise LoiDuLieuRong("Khong co gia tri chenh lech hop le de ve bieu do.")
+        cot_ve, nhan_cap = self._chon_cot_chenh_lech(bang_chenh_lech)
 
         hop_le = bang_chenh_lech.dropna(subset=[cot_ve]).sort_values("Year")
-        nam_dau = int(hop_le["Year"].min())
-        nam_cuoi = int(hop_le["Year"].max())
+        nam_dau, nam_cuoi = int(hop_le["Year"].min()), int(hop_le["Year"].max())
         gia_tri = hop_le[cot_ve].to_numpy(dtype=float)
         mau_cot = ["#2ca02c" if v >= 0 else "#d62728" for v in gia_tri]
+        trung_vi = float(np.median(gia_tri))
 
         fig, ax = plt.subplots(figsize=(10.5, 5.8))
         ax.bar(
-            hop_le["Year"],
-            gia_tri,
-            color=mau_cot,
-            alpha=0.82,
-            width=0.72,
+            hop_le["Year"], gia_tri, color=mau_cot, alpha=0.82, width=0.72,
             label=f"Chenh lech {nhan_cap}",
         )
         ax.axhline(0.0, color="#222222", linewidth=1.1, linestyle="-")
-        trung_vi = float(np.median(gia_tri))
         ax.axhline(
-            trung_vi,
-            color="#1f77b4",
-            linewidth=1.6,
-            linestyle="--",
+            trung_vi, color="#1f77b4", linewidth=1.6, linestyle="--",
             label=f"Trung vi ca giai doan ({trung_vi:+.2f} diem %)",
         )
-
         ax.set_title(
             f"Bien dong chenh lech trung vi ty trong tai tao: "
             f"{nhan_cap} ({nam_dau}-{nam_cuoi})",
-            fontsize=12.0,
-            fontweight="bold",
+            fontsize=12.0, fontweight="bold",
         )
         ax.set_xlabel("Nam")
         ax.set_ylabel("Chenh lech ty trong tai tao (diem phan tram)")
@@ -409,6 +401,28 @@ class VeBieuDoGdp:
         ax.legend(loc="best")
         fig.tight_layout()
         return self._luu_hinh(fig, ten_tep)
+
+    @staticmethod
+    def _gan_nhan_gia_tri_cot(ax: plt.Axes, cac_cot: Any) -> None:
+        """Ghi nhan phan tram len dinh cac cot co chieu cao >= 1%."""
+        for thanh in cac_cot:
+            h = thanh.get_height()
+            if h >= 1.0:
+                ax.text(
+                    thanh.get_x() + thanh.get_width() / 2.0,
+                    h + 0.8,
+                    f"{h:.1f}%",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.0,
+                )
+
+    _COT_NGUON_TRUNG_VI: tuple[tuple[str, str], ...] = (
+        ("hydro_trung_vi_pct", "Hydro Share"),
+        ("wind_trung_vi_pct", "Wind Share"),
+        ("solar_trung_vi_pct", "Solar Share"),
+        ("fossil_trung_vi_pct", "Fossil Share"),
+    )
 
     def ve_co_cau_nguon_theo_nhom_gdp(
         self,
@@ -430,46 +444,28 @@ class VeBieuDoGdp:
             LoiDuLieuRong: Khi bang du lieu rong.
             LoiThieuCot: Khi thieu cot gdp_tier hoac cot 4 nguon dien chinh.
         """
-        cot_nguon_trung_vi = [
-            ("hydro_trung_vi_pct", "Hydro Share"),
-            ("wind_trung_vi_pct", "Wind Share"),
-            ("solar_trung_vi_pct", "Solar Share"),
-            ("fossil_trung_vi_pct", "Fossil Share"),
-        ]
+        cot_nguon = self._COT_NGUON_TRUNG_VI
         self._kiem_tra_bang(
             bang_co_cau,
-            ["gdp_tier"] + [c for c, _ in cot_nguon_trung_vi],
+            ["gdp_tier"] + [c for c, _ in cot_nguon],
             "co_cau_nguon_theo_nhom",
         )
 
         x = np.arange(len(bang_co_cau), dtype=float)
-        so_nguon = len(cot_nguon_trung_vi)
-        do_rong = 0.78 / so_nguon
+        do_rong = 0.78 / len(cot_nguon)
 
         fig, ax = plt.subplots(figsize=(10.5, 6.0))
         gia_tri_max = 0.0
-        for idx, (cot_tv, khoa_share) in enumerate(cot_nguon_trung_vi):
-            vi_tri = x + (idx - (so_nguon - 1) / 2.0) * do_rong
+        for idx, (cot_tv, khoa_share) in enumerate(cot_nguon):
+            vi_tri = x + (idx - (len(cot_nguon) - 1) / 2.0) * do_rong
             chieu_cao = bang_co_cau[cot_tv].to_numpy(dtype=float)
             gia_tri_max = max(gia_tri_max, float(np.nanmax(chieu_cao)))
             cac_cot = ax.bar(
-                vi_tri,
-                chieu_cao,
-                width=do_rong,
+                vi_tri, chieu_cao, width=do_rong,
                 color=self._mau_nguon.get(khoa_share, MAU_NGUON_MAC_DINH[khoa_share]),
                 label=self._nhan_nguon.get(khoa_share, NHAN_NGUON_MAC_DINH[khoa_share]),
             )
-            for thanh in cac_cot:
-                h = thanh.get_height()
-                if h >= 1.0:
-                    ax.text(
-                        thanh.get_x() + thanh.get_width() / 2.0,
-                        h + 0.8,
-                        f"{h:.1f}%",
-                        ha="center",
-                        va="bottom",
-                        fontsize=8.0,
-                    )
+            self._gan_nhan_gia_tri_cot(ax, cac_cot)
 
         nhan_truc_x = [
             NHAN_HIEN_THI_GDP.get(str(nhom), str(nhom))
@@ -481,21 +477,17 @@ class VeBieuDoGdp:
         ax.set_title(
             f"So sanh trung vi ty trong 4 nguon dien chinh theo nhom GDP "
             f"({pham_vi_nam[0]}-{pham_vi_nam[1]})",
-            fontsize=12.0,
-            fontweight="bold",
+            fontsize=12.0, fontweight="bold",
         )
         ax.set_xlabel("Nhom GDP binh quan dau nguoi (PPP 2021)")
         ax.set_ylabel("Trung vi ty trong san luong dien (%)")
         ax.grid(True, axis="y", linestyle="--", alpha=0.45)
         ax.legend(title="Nguon phat dien", loc="best")
         fig.text(
-            0.01,
-            0.01,
+            0.01, 0.01,
             "Ghi chu: Tong 4 nguon chinh khong mac dinh bang 100% do con dien hat nhan, "
             "sinh khoi va tai tao khac.",
-            fontsize=8.5,
-            style="italic",
-            color="#444444",
+            fontsize=8.5, style="italic", color="#444444",
         )
         fig.tight_layout(rect=(0.0, 0.04, 1.0, 1.0))
         return self._luu_hinh(fig, ten_tep)
