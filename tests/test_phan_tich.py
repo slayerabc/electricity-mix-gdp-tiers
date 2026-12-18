@@ -861,10 +861,10 @@ class TestHopNhatGdp:
 
 
 # ===========================================================================
-# Quy trinh day du: tong_hop() va tich hop voi lam_sach.py
+# Quy trinh day du: tong_hop_quy_trinh() va tich hop voi lam_sach.py
 # ===========================================================================
 class TestTongHopToanBo:
-    """Kiem thu quy trinh day du tong_hop() va khop dau ra tu lam_sach.py."""
+    """Kiem thu quy trinh day du tong_hop_quy_trinh() va khop dau ra tu lam_sach.py."""
 
     @pytest.fixture
     def wb(self) -> pd.DataFrame:
@@ -886,7 +886,7 @@ class TestTongHopToanBo:
             ],
             ignore_index=True,
         )
-        kq = tao_pt(df_monthly=df, df_world_bank=wb).tong_hop()
+        kq = tao_pt(df_monthly=df, df_world_bank=wb).tong_hop_quy_trinh()
 
         assert len(kq) == 2
         assert lay(kq, "ISO 3 code", "VNM", "Total Generation") == pytest.approx(48.0)
@@ -899,7 +899,7 @@ class TestTongHopToanBo:
         df_nam = pd.DataFrame(
             {"ISO 3 code": ["LAO"], "Year": [2020], "hydro": [90.0], "coal": [10.0]}
         )
-        kq = tao_pt(df_yearly=df_nam, df_world_bank=wb).tong_hop(
+        kq = tao_pt(df_yearly=df_nam, df_world_bank=wb).tong_hop_quy_trinh(
             tu_du_lieu_thang=False
         )
         assert len(kq) == 1
@@ -907,11 +907,11 @@ class TestTongHopToanBo:
         assert kq.loc[0, "NY.GDP.PCAP.PP.KD"] == 8000.0
 
     def test_dang_dai_di_het_quy_trinh(self) -> None:
-        """Du lieu thang dang dai di tron quy trinh tong_hop()."""
+        """Du lieu thang dang dai di tron quy trinh tong_hop_quy_trinh()."""
         wb = pd.DataFrame(
             {"countryiso3code": ["VNM"], "date": ["2020"], "value": [1.0]}
         )
-        kq = tao_pt(df_monthly=tao_df_dai(), df_world_bank=wb).tong_hop()
+        kq = tao_pt(df_monthly=tao_df_dai(), df_world_bank=wb).tong_hop_quy_trinh()
         assert kq.loc[0, "Renewable Share"] == pytest.approx(50.0)
         assert kq.loc[0, "Wind Share"] == pytest.approx(25.0)
         assert kq.loc[0, "NY.GDP.PCAP.PP.KD"] == 1.0
@@ -1019,7 +1019,7 @@ class TestTongHopToanBo:
         df_wb_sach = BoLamSachWorldBank(ql).lam_sach(df_wb_tho)
 
         pt = TongHopDienGdp(df_thang_sach, df_nam_sach, df_wb_sach, config=ql)
-        kq_nam = pt.tong_hop(tu_du_lieu_thang=False)
+        kq_nam = pt.tong_hop_quy_trinh(tu_du_lieu_thang=False)
         kq_mua = pt.tinh_ty_trong(pt.tong_hop_theo_mua())
 
         assert len(kq_nam) == 1
