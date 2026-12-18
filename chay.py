@@ -29,19 +29,11 @@ from src.co_cau_dien_gdp.lam_sach import lam_sach, thong_ke_lam_sach
 
 from src.co_cau_dien_gdp.phan_tich import (
     TongHopDienGdp,
-    PhanTichNhomGdp,
-    PhanTichXuHuongNam,
-    PhanTichTheoMua,
     tong_hop,
     tra_loi_cau_hoi
 )
 
-from src.co_cau_dien_gdp.bieu_do import (
-    ve_bieu_do_gdp,
-    ve_bieu_do_nam,
-    ve_bieu_do_mua,
-    ve_bieu_do
-)
+from src.co_cau_dien_gdp.bieu_do import ve_bieu_do
 
 
 # =============================================================
