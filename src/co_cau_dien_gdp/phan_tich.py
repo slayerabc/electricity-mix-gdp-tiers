@@ -3522,7 +3522,7 @@ def tra_loi_cau_hoi(
         df_merged = tong_hop.tong_hop_quy_trinh()
 
     if "gdp" in ds_theo:
-        pt_gdp = PhanTichNhomGdp(df_gdp=df_merged, cau_hinh=cau_hinh)
+        pt_gdp = PhanTichNhomGdp(df_gdp=tong_hop.tong_hop_quy_trinh(False), cau_hinh=cau_hinh)
         du_lieu_gdp = pt_gdp.du_lieu
         ket_qua["gdp"] = {
             "bang_trung_vi_gdp": pt_gdp.trung_vi_tai_tao_theo_nam(),
@@ -3533,7 +3533,7 @@ def tra_loi_cau_hoi(
         }
 
     if "nam" in ds_theo:
-        pt_nam = PhanTichXuHuongNam(df_nam=df_merged, cau_hinh=cau_hinh)
+        pt_nam = PhanTichXuHuongNam(df_nam=tong_hop.tinh_ty_trong(df=tong_hop.df_yearly), cau_hinh=cau_hinh)
         bang_theo_nam = (
             pt_nam.thong_ke_co_cau_theo_nam()
             .sort_values("Year")
