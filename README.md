@@ -17,15 +17,41 @@ GIAY PHEP: https://files.ember-energy.org/public-downloads/ember_electricity_dat
 
 ## Cach chay
 
-Cac lenh duoi day danh cho Git Bash tren Windows. Sau khi tai ba tep CSV tu cac nguon o muc **Nguon du lieu**, dat chung vao `data/raw/` voi dung ten tep khai bao trong `cau_hinh.yaml`.
+### Setup
 
+1. Clone the repository
+```bash
+git clone https://github.com/slayerabc/electricity-mix-gdp-tiers.git
+cd electricity-mix-gdp-tiers
+```
+
+2. Create and activate a virtual environment
 ```bash
 python -m venv .venv
-source .venv/Scripts/activate
-python -m pip install -r requirements.txt
-pytest -q
-python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml
+.venv\Scripts\activate          # Windows (PowerShell/CMD)
+# source .venv/bin/activate     # Linux / macOS
 ```
+
+3. Install the remaining dependencies
+```bash
+python -m pip install -r requirements.txt
+```
+
+4. Download datasets
+- Access [Google Drive](https://drive.google.com/drive/folders/11MvazVUnTnHJgVHvyfZ4BxuC6RO64E5g?hl=vi) and download all 3 files
+- Put 2 file .csv at `data/raw/`
+- Put 1 file .json at `data/external/`
+
+### Run project
+```bash
+python -m chay --giai-doan tat-ca --cau-hinh cau_hinh.yaml
+```
+
+### Run the tests
+```bash
+python -m pytest tests/ -v
+```
+
 ## Cau truc thu muc
 ```text
 co_cau_dien_gdp/
