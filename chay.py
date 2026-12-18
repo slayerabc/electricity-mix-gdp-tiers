@@ -16,19 +16,15 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from src.co_cau_dien_gdp.bieu_do import (
-    ve_bieu_do_gdp,
-    ve_bieu_do_mua,
-    ve_bieu_do_nam,
+from src.co_cau_dien_gdp import (
+    lam_sach,
+    nap_du_lieu,
+    thong_ke_lam_sach,
+    ve_bieu_do,
 )
+from src.co_cau_dien_gdp.bieu_do import ve_bieu_do_mua
 from src.co_cau_dien_gdp.cau_hinh import CauHinhError, QuanLyCauHinh
-from src.co_cau_dien_gdp.lam_sach import (
-    BoLamSachEmberNam,
-    BoLamSachEmberThang,
-    BoLamSachWorldBank,
-)
 from src.co_cau_dien_gdp.lop_co_so import LoiDuLieu, LoiTepKhongTonTai
-from src.co_cau_dien_gdp.nap import BoNapEmberCsv, BoNapWorldBankApi
 from src.co_cau_dien_gdp.phan_tich import (
     PhanTichNhomGdp,
     PhanTichTheoMua,
@@ -46,6 +42,7 @@ CAC_GIAI_DOAN: tuple[str, ...] = (
     "tat-ca",
 )
 KHOA_DUONG_DAN_BAT_BUOC: tuple[str, ...] = (
+    "raw",
     "interim",
     "processed",
     "bang",
@@ -375,6 +372,36 @@ def _kiem_tra_cau_hinh_chay(ql_cau_hinh: QuanLyCauHinh) -> None:
     _kiem_tra_so_nguyen(
         phan_tich["nam_bat_dau_theo_thang"], "phan_tich.nam_bat_dau_theo_thang"
     )
+    wb_cfg = _lay_muc_dict(cau_hinh, "world_bank_api")
+    _kiem_tra_chuoi(wb_cfg.get("duong_dan_bo_dem"), "world_bank_api.duong_dan_bo_dem")
+
+
+def _lay_ba_duong_dan_dau_vao(
+    ql_cau_hinh: QuanLyCauHinh,
+) -> tuple[Path, Path, Path]:
+    """Lay duong dan tuong doi cua Ember Yearly, Ember Monthly va World Bank.
+
+    Tham so:
+        ql_cau_hinh: Doi tuong QuanLyCauHinh da kiem tra.
+
+    Tra ve:
+        Bo (duong_dan_nam, duong_dan_thang, duong_dan_wb).
+
+    Ngoai le:
+        CauHinhError: Khi thieu khoa duong dan bat buoc trong cau_hinh.yaml.
+    """
+    cau_hinh = ql_cau_hinh.du_lieu
+    thu_muc_raw = _lay_duong_dan(ql_cau_hinh, "raw")
+    tep_nam = thu_muc_raw / _lay_ten_tep(cau_hinh, "san_luong_dien_theo_nam")
+    tep_thang = thu_muc_raw / _lay_ten_tep(cau_hinh, "san_luong_dien_theo_thang")
+    wb_cfg = _lay_muc_dict(cau_hinh, "world_bank_api")
+    tep_wb = Path(
+        _kiem_tra_chuoi(
+            wb_cfg.get("duong_dan_bo_dem"),
+            "world_bank_api.duong_dan_bo_dem",
+        )
+    )
+    return tep_nam, tep_thang, tep_wb
 
 
 def _tao_cau_hinh_khoang_nam(
@@ -600,12 +627,19 @@ def _ghi_tom_tat_json(
     )
 
 
-def _ghi_nhat_ky_ly_do_loai(ten_nguon: str, tk_chi_tiet: dict[str, int]) -> None:
-    """Ghi nhat ky so dong vao, so dong ra, so dong bi loai va ly do.
+def _ghi_nhat_ky_lam_sach_nguon(
+    ten_nguon: str,
+    so_vao: int,
+    so_ra: int,
+    thong_ke: dict[str, int],
+) -> None:
+    """Ghi nhat ky so dong vao, ra, bi loai va 4 nhom khuyet tat da xu ly.
 
     Tham so:
         ten_nguon: Ten bo du lieu vua lam sach.
-        tk_chi_tiet: Tu dien thong ke chi tiet tu BoLamSachCoSo.
+        so_vao: So dong dau vao truoc khi lam sach.
+        so_ra: So dong con lai sau khi lam sach.
+        thong_ke: Tu dien 4 khoa tra ve tu thong_ke_lam_sach().
 
     Tra ve:
         Khong tra ve gia tri.
@@ -613,32 +647,18 @@ def _ghi_nhat_ky_ly_do_loai(ten_nguon: str, tk_chi_tiet: dict[str, int]) -> None
     Ngoai le:
         Khong phat ngoai le.
     """
-    vao = int(tk_chi_tiet.get("so_dong_vao", 0))
-    ra = int(tk_chi_tiet.get("so_dong_ra", 0))
-    loai = max(vao - ra, 0)
-    cac_khoa_ly_do = (
-        "so_dong_khu_vuc_loai",
-        "gia_tri_thieu",
-        "so_dong_ngoai_khoang_nam",
-        "ban_ghi_trung",
-        "so_dong_nguon_tong_hop_bo",
-        "so_dong_phat_am_loai",
-        "so_dong_sai_chi_so_loai",
-        "so_dong_gdp_am_hoac_khong",
-    )
-    ly_do = [
-        f"{k}={tk_chi_tiet[k]}"
-        for k in cac_khoa_ly_do
-        if tk_chi_tiet.get(k, 0) > 0
-    ]
-    mo_ta = ", ".join(ly_do) if ly_do else "khong_co"
     NHAT_KY.info(
-        "[lam-sach] %s: vao=%d, ra=%d, bi_loai=%d (%s).",
+        "[lam-sach] %s: vao=%d, ra=%d, bi_loai=%d "
+        "(gia_tri_thieu=%d, ban_ghi_trung=%d, kieu_sai=%d, "
+        "danh_muc_chuan_hoa=%d).",
         ten_nguon,
-        vao,
-        ra,
-        loai,
-        mo_ta,
+        so_vao,
+        so_ra,
+        max(so_vao - so_ra, 0),
+        thong_ke["gia_tri_thieu"],
+        thong_ke["ban_ghi_trung"],
+        thong_ke["kieu_sai"],
+        thong_ke["danh_muc_chuan_hoa"],
     )
 
 
@@ -655,19 +675,11 @@ def giai_doan_nap(ql_cau_hinh: QuanLyCauHinh) -> dict[str, Any]:
         LoiDuLieu: Khi tep thieu, rong, sai dinh dang hoac thieu cot bat buoc.
     """
     NHAT_KY.info("Bat dau giai doan: nap.")
-    cau_hinh = ql_cau_hinh.du_lieu
+    tep_nam, tep_thang, tep_wb = _lay_ba_duong_dan_dau_vao(ql_cau_hinh)
 
-    bo_nap_nam = BoNapEmberCsv.tu_cau_hinh(
-        cau_hinh, khoa_duong_dan="san_luong_dien_theo_nam"
-    )
-    bo_nap_thang = BoNapEmberCsv.tu_cau_hinh(
-        cau_hinh, khoa_duong_dan="san_luong_dien_theo_thang"
-    )
-    bo_nap_wb = BoNapWorldBankApi.tu_cau_hinh(cau_hinh)
-
-    df_nam = bo_nap_nam.nap()
-    df_thang = bo_nap_thang.nap()
-    df_wb = bo_nap_wb.nap()
+    df_nam = nap_du_lieu(tep_nam)
+    df_thang = nap_du_lieu(tep_thang)
+    df_wb = nap_du_lieu(tep_wb)
 
     tong_dong = len(df_nam) + len(df_thang) + len(df_wb)
     NHAT_KY.info(
@@ -707,40 +719,49 @@ def giai_doan_lam_sach(
     encoding = _lay_encoding(cau_hinh)
 
     if du_lieu_nap is None:
-        bo_nap_nam = BoNapEmberCsv.tu_cau_hinh(
-            cau_hinh, khoa_duong_dan="san_luong_dien_theo_nam"
-        )
-        bo_nap_thang = BoNapEmberCsv.tu_cau_hinh(
-            cau_hinh, khoa_duong_dan="san_luong_dien_theo_thang"
-        )
-        bo_nap_wb = BoNapWorldBankApi.tu_cau_hinh(cau_hinh)
-        df_nam_tho = bo_nap_nam.nap()
-        df_thang_tho = bo_nap_thang.nap()
-        df_wb_tho = bo_nap_wb.nap()
+        tep_nam, tep_thang, tep_wb = _lay_ba_duong_dan_dau_vao(ql_cau_hinh)
+        df_nam_tho = nap_du_lieu(tep_nam)
+        df_thang_tho = nap_du_lieu(tep_thang)
+        df_wb_tho = nap_du_lieu(tep_wb)
     else:
         df_nam_tho = du_lieu_nap["df_nam_tho"]
         df_thang_tho = du_lieu_nap["df_thang_tho"]
         df_wb_tho = du_lieu_nap["df_wb_tho"]
 
-    bo_ls_nam = BoLamSachEmberNam(cau_hinh=ql_cau_hinh)
-    bo_ls_thang = BoLamSachEmberThang(cau_hinh=ql_cau_hinh)
-    bo_ls_wb = BoLamSachWorldBank(cau_hinh=ql_cau_hinh)
+    df_nam_sach = lam_sach(df_nam_tho)
+    df_thang_sach = lam_sach(df_thang_tho)
+    df_wb_sach = lam_sach(df_wb_tho)
 
-    df_nam_sach = bo_ls_nam.lam_sach(df_nam_tho)
-    df_thang_sach = bo_ls_thang.lam_sach(df_thang_tho)
-    df_wb_sach = bo_ls_wb.lam_sach(df_wb_tho)
+    tk_nam = thong_ke_lam_sach(df_nam_tho, df_nam_sach)
+    tk_thang = thong_ke_lam_sach(df_thang_tho, df_thang_sach)
+    tk_wb = thong_ke_lam_sach(df_wb_tho, df_wb_sach)
 
-    _ghi_nhat_ky_ly_do_loai("Ember Yearly", bo_ls_nam.thong_ke_chi_tiet)
-    _ghi_nhat_ky_ly_do_loai("Ember Monthly", bo_ls_thang.thong_ke_chi_tiet)
-    _ghi_nhat_ky_ly_do_loai("World Bank", bo_ls_wb.thong_ke_chi_tiet)
+    _ghi_nhat_ky_lam_sach_nguon(
+        "Ember Yearly", len(df_nam_tho), len(df_nam_sach), tk_nam
+    )
+    _ghi_nhat_ky_lam_sach_nguon(
+        "Ember Monthly", len(df_thang_tho), len(df_thang_sach), tk_thang
+    )
+    _ghi_nhat_ky_lam_sach_nguon(
+        "World Bank", len(df_wb_tho), len(df_wb_sach), tk_wb
+    )
 
-    tep_nam_sach = bo_ls_nam.luu_du_lieu(df_nam_sach)
-    tep_thang_sach = bo_ls_thang.luu_du_lieu(df_thang_sach)
-    tep_wb_sach = bo_ls_wb.luu_du_lieu(df_wb_sach)
-
-    tk_nam = bo_ls_nam.thong_ke()
-    tk_thang = bo_ls_thang.thong_ke()
-    tk_wb = bo_ls_wb.thong_ke()
+    thu_muc_interim = _lay_duong_dan(ql_cau_hinh, "interim")
+    tep_nam_sach = _luu_bang_csv(
+        df_nam_sach,
+        thu_muc_interim / _lay_ten_tep(cau_hinh, "ember_nam_sach"),
+        encoding=encoding,
+    )
+    tep_thang_sach = _luu_bang_csv(
+        df_thang_sach,
+        thu_muc_interim / _lay_ten_tep(cau_hinh, "ember_thang_sach"),
+        encoding=encoding,
+    )
+    tep_wb_sach = _luu_bang_csv(
+        df_wb_sach,
+        thu_muc_interim / _lay_ten_tep(cau_hinh, "world_bank_sach"),
+        encoding=encoding,
+    )
 
     so_dong_tho = int(len(df_nam_tho) + len(df_thang_tho) + len(df_wb_tho))
     so_dong_sach = int(len(df_nam_sach) + len(df_thang_sach) + len(df_wb_sach))
@@ -759,7 +780,6 @@ def giai_doan_lam_sach(
         "so_dong_sach": so_dong_sach,
         "thong_ke_lam_sach": thong_ke_tong_hop,
     }
-    thu_muc_interim = _lay_duong_dan(ql_cau_hinh, "interim")
     thu_muc_interim.mkdir(parents=True, exist_ok=True)
     tep_tk = thu_muc_interim / _lay_ten_tep(cau_hinh, "thong_ke_lam_sach")
     tep_tk.write_text(
@@ -1108,46 +1128,27 @@ def giai_doan_bieu_do(
     thu_muc_hinh = _lay_duong_dan(ql_cau_hinh, "hinh")
     thu_muc_hinh.mkdir(parents=True, exist_ok=True)
 
-    # Tinh lai bang dau vao cho bieu do dung khoang nam bieu_do trong YAML
-    pt_gdp_bd = PhanTichNhomGdp(df_gdp=df_merged, cau_hinh=cau_hinh_bd)
-    bang_trung_vi_bd = pt_gdp_bd.trung_vi_tai_tao_theo_nam()
-    bang_chenh_lech_bd = pt_gdp_bd.chenh_lech_q4_q1_theo_nam()
-    bang_co_cau_bd = pt_gdp_bd.so_sanh_co_cau_nguon_theo_nhom(theo_nam=False)
+    # Loc khoang nam theo muc bieu_do trong YAML truoc khi goi ve_bieu_do()
+    if "Year" in df_merged.columns:
+        nam_so = pd.to_numeric(df_merged["Year"], errors="coerce")
+        df_merged_bd = df_merged[
+            (nam_so >= nam_dau_bd) & (nam_so <= nam_cuoi_bd)
+        ].copy()
+    else:
+        df_merged_bd = df_merged.copy()
 
-    pt_nam_bd = PhanTichXuHuongNam(df_nam=df_merged, cau_hinh=cau_hinh_bd)
-    bang_nam_bd = (
-        pt_nam_bd.thong_ke_co_cau_theo_nam()
-        .sort_values("Year")
-        .reset_index(drop=True)
-    )
-    bang_qg_tieu_bieu_bd = pt_nam_bd.chon_quoc_gia_tieu_bieu(
-        pt_nam_bd.so_sanh_quoc_gia()
-    )
+    anh_nam_gdp = ve_bieu_do(df_merged_bd, thu_muc_hinh)
 
     tong_hop_bd = TongHopDienGdp(df_monthly=df_thang_sach, config=cau_hinh_bd)
     pt_mua_bd = PhanTichTheoMua(bo_tong_hop=tong_hop_bd, config=cau_hinh_bd)
     kq_mua_bd = pt_mua_bd.chay_phan_tich(df=df_thang_sach, ghi_tep=False)
-
-    anh_gdp = ve_bieu_do_gdp(
-        bang_trung_vi=bang_trung_vi_bd,
-        bang_chenh_lech=bang_chenh_lech_bd,
-        bang_co_cau=bang_co_cau_bd,
-        thu_muc_ra=thu_muc_hinh,
-        cau_hinh=cau_hinh_bd,
-    )
-    anh_nam = ve_bieu_do_nam(
-        bang_nam=bang_nam_bd,
-        bang_tieu_bieu=bang_qg_tieu_bieu_bd,
-        thu_muc_ra=thu_muc_hinh,
-        cau_hinh=cau_hinh_bd,
-    )
     anh_mua = ve_bieu_do_mua(
         bang_theo_mua=kq_mua_bd["bang_theo_mua"],
         bang_theo_nam_mua=kq_mua_bd["bang_theo_nam_mua"],
         thu_muc_ra=thu_muc_hinh,
         config=cau_hinh_bd,
     )
-    tat_ca_hinh = anh_gdp + anh_nam + anh_mua
+    tat_ca_hinh = anh_nam_gdp + anh_mua
 
     duong_dan_json = _lay_duong_dan(ql_cau_hinh, "tom_tat")
     if duong_dan_json.is_file():
@@ -1159,12 +1160,12 @@ def giai_doan_bieu_do(
         _ghi_tom_tat_json(duong_dan_json, tom_tat, so_chu_so)
 
     NHAT_KY.info(
-        "[bieu-do] Hoan tat (%d-%d): vao_merged=%d, hop_le_nam=%d, "
+        "[bieu-do] Hoan tat (%d-%d): vao_merged=%d, sau_loc_nam=%d, "
         "so_hinh_xuat=%d.",
         nam_dau_bd,
         nam_cuoi_bd,
         len(df_merged),
-        len(pt_nam_bd),
+        len(df_merged_bd),
         len(tat_ca_hinh),
     )
     print("[xong] bieu-do")
