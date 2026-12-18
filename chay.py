@@ -21,14 +21,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.co_cau_dien_gdp.nap import nap_du_lieu
-from src.co_cau_dien_gdp.lam_sach import lam_sach, thong_ke_lam_sach
-from src.co_cau_dien_gdp.phan_tich import (
+from src.co_cau_dien_gdp import (
+    nap_du_lieu,
+    lam_sach,
+    thong_ke_lam_sach,
     TongHopDienGdp,
     tong_hop,
     tra_loi_cau_hoi,
+    ve_bieu_do,
 )
-from src.co_cau_dien_gdp.bieu_do import ve_bieu_do
 
 logger = logging.getLogger(__name__)
 
