@@ -540,8 +540,17 @@ class TestTongHopToanBo:
 # ===========================================================================
 # 7. Hai ham cong khai (Muc 5.2) — da sua import dong nhat khong co tien to src.
 # ===========================================================================
-def test_tong_hop_cong_khai_va_ca_bien() -> None:
-    """Kiem tra ham cong khai tong_hop(df, theo) va ca bien rong / thieu cot."""
+def _tao_bang_tra_loi_mau() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {"country": "A", "iso3": "AAA", "Year": 2000, "hydro": 8.0, "wind": 1.0, "solar": 0.0, "Renewable Generation": 9.0, "Fossil Generation": 1.0, "Total Generation": 10.0, "Renewable Share": 90.0, "Fossil Share": 10.0, "Hydro Share": 80.0, "Wind Share": 10.0, "Solar Share": 0.0, "gdp_tier": "Q1_thap"},
+            {"country": "B", "iso3": "BBB", "Year": 2025, "hydro": 10.0, "wind": 50.0, "solar": 10.0, "Renewable Generation": 70.0, "Fossil Generation": 30.0, "Total Generation": 100.0, "Renewable Share": 70.0, "Fossil Share": 30.0, "Hydro Share": 10.0, "Wind Share": 50.0, "Solar Share": 10.0, "gdp_tier": "Q4_cao"},
+        ]
+    )
+
+
+def test_tong_hop_truong_hop_thuong() -> None:
+    """Truong hop thuong: tong_hop(df, theo) nhom dung va tinh ty trong tong."""
     df = pd.DataFrame(
         {
             "Year": [2024, 2024, 2025],
@@ -555,26 +564,39 @@ def test_tong_hop_cong_khai_va_ca_bien() -> None:
     assert kq.loc[kq["Year"] == 2024, "so_ban_ghi"].iloc[0] == 2
     assert kq.loc[kq["Year"] == 2024, "ty_trong_tai_tao_tong_pct"].iloc[0] == pytest.approx(25.0)
 
+
+def test_tong_hop_ca_bien() -> None:
+    """Ca bien: tong_hop phat dung ngoai le voi bang rong, theo rong, thieu cot."""
+    df = pd.DataFrame({"Year": [2024], "Total Generation": [100.0]})
     with pytest.raises(LoiDuLieuRong):
         tong_hop(pd.DataFrame(), theo=["Year"])
+    with pytest.raises(LoiDinhDangDuLieu):
+        tong_hop(df, theo=[])
     with pytest.raises(LoiThieuCot):
         tong_hop(df, theo=["KhongTonTai"])
 
 
-def test_tra_loi_cau_hoi_cong_khai_va_ca_bien() -> None:
-    """Kiem tra ham cong khai tra_loi_cau_hoi(df) va ca bien rong / thieu cot."""
-    df = pd.DataFrame(
-        [
-            {"country": "A", "iso3": "AAA", "Year": 2000, "hydro": 8.0, "wind": 1.0, "solar": 0.0, "Renewable Generation": 9.0, "Fossil Generation": 1.0, "Total Generation": 10.0, "Renewable Share": 90.0, "Fossil Share": 10.0, "Hydro Share": 80.0, "Wind Share": 10.0, "Solar Share": 0.0, "gdp_tier": "Q1_thap"},
-            {"country": "B", "iso3": "BBB", "Year": 2025, "hydro": 10.0, "wind": 50.0, "solar": 10.0, "Renewable Generation": 70.0, "Fossil Generation": 30.0, "Total Generation": 100.0, "Renewable Share": 70.0, "Fossil Share": 30.0, "Hydro Share": 10.0, "Wind Share": 50.0, "Solar Share": 10.0, "gdp_tier": "Q4_cao"},
-        ]
-    )
+def test_tra_loi_cau_hoi_truong_hop_thuong() -> None:
+    """Truong hop thuong: tra_loi_cau_hoi tra du chi so xu huong va nhanh khong co gdp_tier."""
+    df = _tao_bang_tra_loi_mau()
     kq = tra_loi_cau_hoi(df)
     assert kq["nam_bat_dau"] == 2000 and kq["nam_ket_thuc"] == 2025
     assert kq["tai_tao_dau_ky_pct"] == pytest.approx(90.0)
     assert kq["tai_tao_cuoi_ky_pct"] == pytest.approx(70.0)
 
+    kq_khong_tier = tra_loi_cau_hoi(df.drop(columns=["gdp_tier"]))
+    assert kq_khong_tier["chenh_lech_gdp_trung_vi_pp"] is None
+    assert kq_khong_tier["chenh_lech_gdp_cuoi_ky_pp"] is None
+
+
+def test_tra_loi_cau_hoi_ca_bien() -> None:
+    """Ca bien: tra_loi_cau_hoi phat dung ngoai le voi bang rong, thieu cot, cot toan NA."""
     with pytest.raises(LoiDuLieuRong):
         tra_loi_cau_hoi(pd.DataFrame())
     with pytest.raises(LoiThieuCot):
         tra_loi_cau_hoi(pd.DataFrame({"Year": [2024]}))
+
+    df_toan_na = _tao_bang_tra_loi_mau().copy()
+    df_toan_na["Renewable Share"] = pd.NA
+    with pytest.raises(LoiDinhDangDuLieu):
+        tra_loi_cau_hoi(df_toan_na)
