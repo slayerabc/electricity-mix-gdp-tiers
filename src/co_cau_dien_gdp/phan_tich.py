@@ -3518,9 +3518,6 @@ def tra_loi_cau_hoi(
     cau_hinh = tong_hop.config
     ket_qua: dict[str, dict[str, Any]] = {}
 
-    if "gdp" in ds_theo or "nam" in ds_theo:
-        df_merged = tong_hop.tong_hop_quy_trinh()
-
     if "gdp" in ds_theo:
         pt_gdp = PhanTichNhomGdp(df_gdp=tong_hop.tong_hop_quy_trinh(False), cau_hinh=cau_hinh)
         du_lieu_gdp = pt_gdp.du_lieu
