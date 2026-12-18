@@ -5,7 +5,7 @@ thanh_vien:
   - "24280074"
   - "24280092"
 cau_hoi: >-
-  Giai doan 2010-2025, ty trong dien tai tao trung vi chenh lech bao nhieu
+  Giai doan 2000-2025, ty trong dien tai tao trung vi chenh lech bao nhieu
   diem phan tram giua cac nhom quoc gia phan tang theo GDP binh quan dau
   nguoi (PPP, gia co dinh 2021), dong thoi co cau cac nguon phat dien chinh
   (thuy dien, gio, mat troi, hoa thach) bien dong ra sao theo nam va theo mua?
@@ -224,7 +224,7 @@ phan_tich:
 bieu_do:
   dpi: 150
   dpi_toi_thieu: 150
-  nam_bat_dau: 2010
+  nam_bat_dau: 2000
   nam_ket_thuc: 2025
   cot_nguon_so_sanh:
     - "Hydro Share"
