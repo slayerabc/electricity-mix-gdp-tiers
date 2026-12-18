@@ -1516,32 +1516,35 @@ def ve_bieu_do(
 
     if "gdp" in ket_qua:
         gdp = ket_qua["gdp"]
-        anh_gdp = ve_bieu_do_gdp(
-            bang_trung_vi=gdp["bang_trung_vi_gdp"],
+        bang_trung_vi = gdp["bang_trung_vi_gdp"]
+        nam_dau = int(bang_trung_vi["Year"].min()) if "Year" in bang_trung_vi.columns else 2000
+        nam_cuoi = int(bang_trung_vi["Year"].max()) if "Year" in bang_trung_vi.columns else 2025
+
+        bo_ve_gdp = VeBieuDoGdp(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
+        anh_gdp = bo_ve_gdp.ve_tat_ca(
+            bang_trung_vi=bang_trung_vi,
             bang_chenh_lech=gdp["bang_chenh_lech_gdp"],
             bang_co_cau=gdp["bang_co_cau_gdp"],
-            thu_muc_ra=thu_muc_ra,
-            cau_hinh=cau_hinh,
+            pham_vi_nam=(nam_dau, nam_cuoi),
         )
         danh_sach_hinh_da_luu.extend(anh_gdp)
 
     if "nam" in ket_qua:
         nam = ket_qua["nam"]
-        anh_nam = ve_bieu_do_nam(
+        bo_ve_nam = VeBieuDoNam(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
+        anh_nam = bo_ve_nam.ve_tat_ca(
             bang_nam=nam["bang_theo_nam"],
             bang_tieu_bieu=nam["bang_quoc_gia_tieu_bieu"],
-            thu_muc_ra=thu_muc_ra,
-            cau_hinh=cau_hinh,
         )
         danh_sach_hinh_da_luu.extend(anh_nam)
 
     if "mua" in ket_qua:
         mua = ket_qua["mua"]
-        anh_mua = ve_bieu_do_mua(
+        bo_ve_mua = BieuDoPhanTichMua(config=cau_hinh)
+        anh_mua = bo_ve_mua.ve_tat_ca(
             bang_theo_mua=mua["bang_theo_mua"],
             bang_theo_nam_mua=mua["bang_theo_nam_mua"],
             thu_muc_ra=thu_muc_ra,
-            config=cau_hinh,
         )
         danh_sach_hinh_da_luu.extend(anh_mua)
 
