@@ -22,16 +22,18 @@ import matplotlib.pyplot as plt  # noqa: E402
 from .cau_hinh import QuanLyCauHinh  # noqa: E402
 from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot  # noqa: E402
 from .phan_tich import (  # noqa: E402
+    DUONG_DAN_CAU_HINH_MAC_DINH,
+    PhanTichNhomGdp,
+    PhanTichXuHuongNam,
     _doc_cau_hinh,
     _doc_chuoi,
     _doc_ds_chuoi,
     _kiem_tra_so_nguyen,
     _lay_muc,
-    tai_cau_hinh
+    tai_cau_hinh,
 )
 
 NHAT_KY = logging.getLogger(__name__)
-DUONG_DAN_CAU_HINH_MAC_DINH = Path("cau_hinh.yaml")
 
 MAU_NHOM_GDP: dict[str, str] = {
     "Q1_thap": "#d62728",
@@ -324,6 +326,7 @@ class VeBieuDoGdp:
         )
         ax.set_xlabel("Nam")
         ax.set_ylabel("Trung vi ty trong dien tai tao (%)")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax.grid(True, linestyle="--", alpha=0.45)
         ax.legend(title="Nhom GDP (PPP 2021)", loc="best")
         fig.tight_layout()
@@ -397,6 +400,7 @@ class VeBieuDoGdp:
         )
         ax.set_xlabel("Nam")
         ax.set_ylabel("Chenh lech ty trong tai tao (diem phan tram)")
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax.grid(True, axis="y", linestyle="--", alpha=0.45)
         ax.legend(loc="best")
         fig.tight_layout()
@@ -492,12 +496,30 @@ class VeBieuDoGdp:
         fig.tight_layout(rect=(0.0, 0.04, 1.0, 1.0))
         return self._luu_hinh(fig, ten_tep)
 
+    @staticmethod
+    def _xac_dinh_pham_vi_nam(
+        bang_trung_vi: pd.DataFrame,
+        pham_vi_nam: tuple[int, int] | None,
+    ) -> tuple[int, int]:
+        """Xac dinh khoang nam dau-cuoi tu tham so hoac du lieu hop le."""
+        if pham_vi_nam is not None:
+            return int(pham_vi_nam[0]), int(pham_vi_nam[1])
+        VeBieuDoGdp._kiem_tra_bang(
+            bang_trung_vi,
+            ["Year", "gdp_tier", "trung_vi_tai_tao_pct"],
+            "trung_vi_tai_tao_theo_nam",
+        )
+        nam_so = pd.to_numeric(bang_trung_vi["Year"], errors="coerce").dropna()
+        if nam_so.empty:
+            raise LoiDinhDangDuLieu("Cot 'Year' khong co gia tri nam hop le.")
+        return int(nam_so.min()), int(nam_so.max())
+
     def ve_tat_ca(
         self,
         bang_trung_vi: pd.DataFrame,
         bang_chenh_lech: pd.DataFrame,
         bang_co_cau: pd.DataFrame,
-        pham_vi_nam: tuple[int, int] = (2000, 2025),
+        pham_vi_nam: tuple[int, int] | None = None,
     ) -> list[Path]:
         """Ve va luu day du 3 bieu do phan tich theo nhom GDP.
 
@@ -505,7 +527,7 @@ class VeBieuDoGdp:
             bang_trung_vi: Bang trung vi tai tao theo nhom GDP va nam.
             bang_chenh_lech: Bang chenh lech Q4-Q1 (va cao-thap hien co) theo nam.
             bang_co_cau: Bang so sanh 4 nguon dien chinh giua cac nhom GDP.
-            pham_vi_nam: Khoang nam ghi tren tieu de bieu do co cau nguon.
+            pham_vi_nam: Khoang nam ghi tren tieu de; neu None tu tinh tu bang_trung_vi.
 
         Tra ve:
             Danh sach 3 doi tuong Path tro toi cac tep PNG da luu.
@@ -513,12 +535,14 @@ class VeBieuDoGdp:
         Ngoai le:
             LoiDuLieuRong: Khi bat ky bang dau vao nao bi rong.
             LoiThieuCot: Khi bang dau vao thieu cot bat buoc.
+            LoiDinhDangDuLieu: Khi cot 'Year' khong co gia tri hop le.
         """
+        khoang_nam = self._xac_dinh_pham_vi_nam(bang_trung_vi, pham_vi_nam)
         return [
             self.ve_trung_vi_tai_tao_theo_nhom_gdp(bang_trung_vi),
             self.ve_chenh_lech_tai_tao_gdp(bang_chenh_lech),
             self.ve_co_cau_nguon_theo_nhom_gdp(
-                bang_co_cau, pham_vi_nam=pham_vi_nam
+                bang_co_cau, pham_vi_nam=khoang_nam
             ),
         ]
 
@@ -545,16 +569,14 @@ def ve_bieu_do_gdp(
     Ngoai le:
         LoiDuLieuRong: Khi bang dau vao rong.
         LoiThieuCot: Khi bang dau vao thieu cot bat buoc.
-        LoiDinhDangDuLieu: Khi gia tri dpi hoac cau hinh khong hop le.
+        LoiDinhDangDuLieu: Khi gia tri dpi, nam hoac cau hinh khong hop le.
     """
     bo_ve = VeBieuDoGdp(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
-    nam_dau = int(bang_trung_vi["Year"].min()) if "Year" in bang_trung_vi.columns else 2000
-    nam_cuoi = int(bang_trung_vi["Year"].max()) if "Year" in bang_trung_vi.columns else 2025
     return bo_ve.ve_tat_ca(
         bang_trung_vi=bang_trung_vi,
         bang_chenh_lech=bang_chenh_lech,
         bang_co_cau=bang_co_cau,
-        pham_vi_nam=(nam_dau, nam_cuoi),
+        pham_vi_nam=None,
     )
 
 #-------------------------------------------------------------------
@@ -1097,14 +1119,29 @@ class VeBieuDoNam:
         raise LoiDinhDangDuLieu("cau_hinh phai la QuanLyCauHinh, dict, str hoac Path.")
 
     @staticmethod
+    @staticmethod
     def _lay_dpi(cau_hinh: dict[str, Any]) -> int:
-        """Doc do phan giai dpi (>= 150) tu bieu_do.dpi trong cau hinh."""
+        """Doc do phan giai dpi (>= dpi_toi_thieu) tu bieu_do.dpi trong cau hinh."""
         bieu_do_cfg = cau_hinh.get("bieu_do", {})
+        dpi_toi_thieu = 150
         dpi = 150
-        if isinstance(bieu_do_cfg, dict) and "dpi" in bieu_do_cfg:
-            dpi = bieu_do_cfg["dpi"]
-        if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi <= 0:
-            raise LoiDinhDangDuLieu("Gia tri 'bieu_do.dpi' phai la so nguyen duong.")
+        if isinstance(bieu_do_cfg, dict):
+            if "dpi_toi_thieu" in bieu_do_cfg:
+                dpi_toi_thieu = bieu_do_cfg["dpi_toi_thieu"]
+            if "dpi" in bieu_do_cfg:
+                dpi = bieu_do_cfg["dpi"]
+        if (
+            isinstance(dpi_toi_thieu, bool)
+            or not isinstance(dpi_toi_thieu, int)
+            or dpi_toi_thieu <= 0
+        ):
+            raise LoiDinhDangDuLieu(
+                "Gia tri 'bieu_do.dpi_toi_thieu' phai la so nguyen duong."
+            )
+        if isinstance(dpi, bool) or not isinstance(dpi, int) or dpi < dpi_toi_thieu:
+            raise LoiDinhDangDuLieu(
+                f"Gia tri 'bieu_do.dpi' phai la so nguyen >= {dpi_toi_thieu}."
+            )
         return dpi
 
     @staticmethod
@@ -1480,64 +1517,53 @@ def ve_bieu_do_nam(
     bo_ve = VeBieuDoNam(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
     return bo_ve.ve_tat_ca(bang_nam=bang_nam, bang_tieu_bieu=bang_tieu_bieu)
 
-def ve_bieu_do(
-    ket_qua: dict[str, dict[str, Any]],
-    thu_muc_ra: str | Path | None = None,
-    cau_hinh: QuanLyCauHinh | dict[str, Any] | str | Path | None = None,
-) -> list[Path]:
-    """Ve tat ca bieu do tu ket qua cua tra_loi_cau_hoi() va luu vao thu_muc_ra.
+def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
+    """Ham cong khai ve va xuat cac bieu do PNG vao thu_muc_ra theo Muc 5.2.
 
     Tham so:
-        ket_qua: Tu dien long nhau dang {'gdp': {...}, 'nam': {...}, 'mua': {...}}
-            tra ve tu ham tra_loi_cau_hoi().
-        thu_muc_ra: Thu muc luu tep PNG; neu None lay tu cau_hinh.yaml.
-        cau_hinh: QuanLyCauHinh, dict, duong dan cau_hinh.yaml hoac None.
+        df: Bang du lieu cap quoc gia-nam da tinh ty trong (va gdp_tier neu co).
+        thu_muc_ra: Duong dan thu muc luu cac tep PNG dau ra.
 
     Tra ve:
-        Danh sach cac doi tuong Path tro toi tep PNG da luu.
+        Danh sach duong dan cac tep PNG da luu trong thu_muc_ra.
 
     Ngoai le:
-        LoiDinhDangDuLieu: Khi ket_qua khong dung dinh dang dict.
-        LoiDuLieuRong: Khi bang du lieu con bi rong.
-        LoiThieuCot: Khi bang du lieu thieu cot bat buoc.
+        LoiDuLieuRong: Khi bang du lieu rong.
+        LoiThieuCot: Khi thieu cot bat buoc de ve bieu do.
+        LoiDinhDangDuLieu: Khi tham so, du lieu hoac cau hinh sai dinh dang.
     """
-    if not isinstance(ket_qua, dict):
-        raise LoiDinhDangDuLieu("Tham so 'ket_qua' phai la mot dict.")
+    if not isinstance(df, pd.DataFrame):
+        raise LoiDinhDangDuLieu("Tham so 'df' phai la mot pandas DataFrame.")
+    if df.empty:
+        raise LoiDuLieuRong("Bang du lieu dau vao de ve bieu do bi rong.")
+    if thu_muc_ra is None or not str(thu_muc_ra).strip():
+        raise LoiDinhDangDuLieu("Tham so 'thu_muc_ra' khong duoc rong hoac None.")
 
-    danh_sach_hinh_da_luu: list[Path] = []
+    cau_hinh = tai_cau_hinh(DUONG_DAN_CAU_HINH_MAC_DINH)
+    dich = Path(thu_muc_ra)
+    ds_hinh: list[Path] = []
 
-    if "gdp" in ket_qua:
-        gdp = ket_qua["gdp"]
-        bang_trung_vi = gdp["bang_trung_vi_gdp"]
-        nam_dau = int(bang_trung_vi["Year"].min()) if "Year" in bang_trung_vi.columns else 2000
-        nam_cuoi = int(bang_trung_vi["Year"].max()) if "Year" in bang_trung_vi.columns else 2025
+    pt_nam = PhanTichXuHuongNam(df_nam=df, cau_hinh=cau_hinh)
+    bang_nam = pt_nam.thong_ke_co_cau_theo_nam()
+    bo_ve_nam = VeBieuDoNam(thu_muc_ra=dich, cau_hinh=cau_hinh)
+    ds_hinh.append(bo_ve_nam.ve_xu_huong_4_nguon_chinh(bang_nam))
+    ds_hinh.append(bo_ve_nam.ve_tai_tao_va_hoa_thach(bang_nam))
 
-        bo_ve_gdp = VeBieuDoGdp(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
-        anh_gdp = bo_ve_gdp.ve_tat_ca(
-            bang_trung_vi=bang_trung_vi,
-            bang_chenh_lech=gdp["bang_chenh_lech_gdp"],
-            bang_co_cau=gdp["bang_co_cau_gdp"],
-            pham_vi_nam=(nam_dau, nam_cuoi),
+    if bang_nam["Year"].nunique() >= 2:
+        bang_tieu_bieu = pt_nam.chon_quoc_gia_tieu_bieu(pt_nam.so_sanh_quoc_gia())
+        if not bang_tieu_bieu.empty:
+            ds_hinh.append(bo_ve_nam.ve_so_sanh_quoc_gia(bang_tieu_bieu))
+
+    if "gdp_tier" in df.columns and df["gdp_tier"].dropna().any():
+        pt_gdp = PhanTichNhomGdp(df_gdp=df, cau_hinh=cau_hinh)
+        ds_hinh.extend(
+            ve_bieu_do_gdp(
+                bang_trung_vi=pt_gdp.trung_vi_tai_tao_theo_nam(),
+                bang_chenh_lech=pt_gdp.chenh_lech_q4_q1_theo_nam(),
+                bang_co_cau=pt_gdp.so_sanh_co_cau_nguon_theo_nhom(theo_nam=False),
+                thu_muc_ra=dich,
+                cau_hinh=cau_hinh,
+            )
         )
-        danh_sach_hinh_da_luu.extend(anh_gdp)
 
-    if "nam" in ket_qua:
-        nam = ket_qua["nam"]
-        bo_ve_nam = VeBieuDoNam(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
-        anh_nam = bo_ve_nam.ve_tat_ca(
-            bang_nam=nam["bang_theo_nam"],
-            bang_tieu_bieu=nam["bang_quoc_gia_tieu_bieu"],
-        )
-        danh_sach_hinh_da_luu.extend(anh_nam)
-
-    if "mua" in ket_qua:
-        mua = ket_qua["mua"]
-        bo_ve_mua = BieuDoPhanTichMua(config=cau_hinh)
-        anh_mua = bo_ve_mua.ve_tat_ca(
-            bang_theo_mua=mua["bang_theo_mua"],
-            bang_theo_nam_mua=mua["bang_theo_nam_mua"],
-            thu_muc_ra=thu_muc_ra,
-        )
-        danh_sach_hinh_da_luu.extend(anh_mua)
-
-    return danh_sach_hinh_da_luu
+    return ds_hinh

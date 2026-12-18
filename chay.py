@@ -28,8 +28,13 @@ from src.co_cau_dien_gdp import (
     TongHopDienGdp,
     tong_hop,
     tra_loi_cau_hoi,
-    ve_bieu_do,
 )
+from src.co_cau_dien_gdp.bieu_do import (
+    ve_bieu_do_gdp,
+    ve_bieu_do_mua,
+    ve_bieu_do_nam,
+)
+from src.co_cau_dien_gdp.phan_tich import PhanTichXuHuongNam
 
 logger = logging.getLogger(__name__)
 
@@ -232,6 +237,13 @@ def chay_phan_tich(cau_hinh: dict, thu_muc_bang: Path, thu_muc_cache: Path, du_l
         config=cau_hinh,
     )
     ket_qua_pt = tra_loi_cau_hoi(bo_tong_hop, theo=["gdp", "nam", "mua"])
+    pt_nam_tieu_bieu = PhanTichXuHuongNam(
+        df_nam=bo_tong_hop.tinh_ty_trong(df=df_cleaned_yearly),
+        cau_hinh=cau_hinh,
+    )
+    bang_tieu_bieu_nam = pt_nam_tieu_bieu.chon_quoc_gia_tieu_bieu(
+        ket_qua_pt["nam"]["bang_quoc_gia_tieu_bieu"]
+    )
 
     cac_bang = {
         "trung_vi_tai_tao_theo_nhom_gdp.csv": ket_qua_pt["gdp"]["bang_trung_vi_gdp"],
@@ -251,6 +263,7 @@ def chay_phan_tich(cau_hinh: dict, thu_muc_bang: Path, thu_muc_cache: Path, du_l
 
     du_lieu_pt = {
         "ket_qua_pt": ket_qua_pt,
+        "bang_tieu_bieu_nam": bang_tieu_bieu_nam,
         "danh_sach_bang_da_luu": danh_sach_bang_da_luu,
         "du_lieu_sach_meta": {
             "so_dong_tho": du_lieu_sach["so_dong_tho"],
@@ -278,16 +291,6 @@ def chay_bieu_do(
     danh_sach_bang_da_luu = du_lieu_pt["danh_sach_bang_da_luu"]
     meta = du_lieu_pt["du_lieu_sach_meta"]
 
-    logger.info("Bắt đầu vẽ biểu đồ...")
-    anh_da_luu = ve_bieu_do(
-        ket_qua=ket_qua_pt,
-        thu_muc_ra=thu_muc_anh,
-        cau_hinh=cau_hinh,
-    )
-    danh_sach_hinh_da_luu = [duong_dan_tuong_doi(p) for p in anh_da_luu]
-    logger.info("Đã lưu biểu đồ hoàn tất.")
-
-    # Tạo JSON tóm tắt
     gdp = ket_qua_pt["gdp"]
     bang_co_cau_gdp = gdp["bang_co_cau_gdp"]
     tom_tat_gdp = gdp["tom_tat_gdp"]
@@ -302,6 +305,39 @@ def chay_bieu_do(
     bang_theo_mua = mua_kq["bang_theo_mua"]
     tom_tat_mua = mua_kq["tom_tat_mua"]
     cac_nam_mua = mua_kq["cac_nam_mua"]
+
+    logger.info("Bắt đầu vẽ biểu đồ...")
+    anh_da_luu: list[Path] = []
+    anh_da_luu.extend(
+        ve_bieu_do_gdp(
+            bang_trung_vi=gdp["bang_trung_vi_gdp"],
+            bang_chenh_lech=gdp["bang_chenh_lech_gdp"],
+            bang_co_cau=bang_co_cau_gdp,
+            thu_muc_ra=thu_muc_anh,
+            cau_hinh=cau_hinh,
+        )
+    )
+    bang_tieu_bieu = du_lieu_pt.get("bang_tieu_bieu_nam")
+    if bang_tieu_bieu is None or bang_tieu_bieu.empty:
+        bang_tieu_bieu = nam["bang_quoc_gia_tieu_bieu"]
+    anh_da_luu.extend(
+        ve_bieu_do_nam(
+            bang_nam=nam["bang_theo_nam"],
+            bang_tieu_bieu=bang_tieu_bieu,
+            thu_muc_ra=thu_muc_anh,
+            cau_hinh=cau_hinh,
+        )
+    )
+    anh_da_luu.extend(
+        ve_bieu_do_mua(
+            bang_theo_mua=bang_theo_mua,
+            bang_theo_nam_mua=mua_kq["bang_theo_nam_mua"],
+            thu_muc_ra=thu_muc_anh,
+            config=cau_hinh,
+        )
+    )
+    danh_sach_hinh_da_luu = [duong_dan_tuong_doi(p) for p in anh_da_luu]
+    logger.info("Đã lưu biểu đồ hoàn tất.")
 
     cau_hoi_nghien_cuu = cau_hinh.get("cau_hoi") or (
         "Giai đoạn 2000–2025, tỷ trọng điện tái tạo trung vị chênh lệch "
