@@ -1,4 +1,3 @@
-# Moi truong va tep tam Python
 .venv/
 venv/
 __pycache__/
@@ -7,15 +6,9 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 
-# Du lieu va ket qua: chi giu cac tep .gitkeep de bao toan cay thu muc
-# Khong ignore ca thu muc cha de cac quy tac ngoai le co hieu luc.
 data/*
 !data/raw/
-data/raw/*
-!data/raw/.gitkeep
 !data/external/
-data/external/*
-!data/external/.gitkeep
 !data/interim/
 data/interim/*
 !data/interim/.gitkeep
