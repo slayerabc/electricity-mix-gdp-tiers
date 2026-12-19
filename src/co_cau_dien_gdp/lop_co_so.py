@@ -12,6 +12,7 @@ import pandas as pd
 from .cau_hinh import QuanLyCauHinh
 
 NHAT_KY = logging.getLogger(__name__)
+DUONG_DAN_CAU_HINH_MAC_DINH = Path(__file__).resolve().parents[2] / "cau_hinh.yaml"
 
 
 class LoiDuLieu(Exception):
@@ -363,7 +364,7 @@ class BoLamSachCoSo(ABC):
     @classmethod
     def tu_tep_cau_hinh(
         cls,
-        duong_dan: str | Path = "cau_hinh.yaml",
+        duong_dan: str | Path = DUONG_DAN_CAU_HINH_MAC_DINH,
     ) -> Self:
         """Tao doi tuong bo lam sach tu duong dan tep cau_hinh.yaml.
 

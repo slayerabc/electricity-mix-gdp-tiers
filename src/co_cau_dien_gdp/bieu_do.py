@@ -17,11 +17,11 @@ from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt  
 
-from .cau_hinh import QuanLyCauHinh  # noqa: E402
-from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot  # noqa: E402
-from .phan_tich import (  # noqa: E402
+from .cau_hinh import QuanLyCauHinh  
+from .lop_co_so import LoiDinhDangDuLieu, LoiDuLieuRong, LoiThieuCot  
+from .phan_tich import (  
     DUONG_DAN_CAU_HINH_MAC_DINH,
     PhanTichNhomGdp,
     PhanTichXuHuongNam,
@@ -385,18 +385,27 @@ class VeBieuDoGdp:
 
         fig, ax = plt.subplots(figsize=(10.5, 5.8))
         ax.bar(
-            hop_le["Year"], gia_tri, color=mau_cot, alpha=0.82, width=0.72,
+            hop_le["Year"],
+            gia_tri,
+            color=mau_cot,
+            alpha=0.82,
+            width=0.72,
             label=f"Chenh lech {nhan_cap}",
         )
         ax.axhline(0.0, color="#222222", linewidth=1.1, linestyle="-")
         ax.axhline(
-            trung_vi, color="#1f77b4", linewidth=1.6, linestyle="--",
+            trung_vi,
+            color="#1f77b4",
+            linewidth=1.6,
+            linestyle="--",
             label=f"Trung vi ca giai doan ({trung_vi:+.2f} diem %)",
         )
+
         ax.set_title(
             f"Bien dong chenh lech trung vi ty trong tai tao: "
             f"{nhan_cap} ({nam_dau}-{nam_cuoi})",
-            fontsize=12.0, fontweight="bold",
+            fontsize=12.0,
+            fontweight="bold",
         )
         ax.set_xlabel("Nam")
         ax.set_ylabel("Chenh lech ty trong tai tao (diem phan tram)")
@@ -465,7 +474,9 @@ class VeBieuDoGdp:
             chieu_cao = bang_co_cau[cot_tv].to_numpy(dtype=float)
             gia_tri_max = max(gia_tri_max, float(np.nanmax(chieu_cao)))
             cac_cot = ax.bar(
-                vi_tri, chieu_cao, width=do_rong,
+                vi_tri,
+                chieu_cao,
+                width=do_rong,
                 color=self._mau_nguon.get(khoa_share, MAU_NGUON_MAC_DINH[khoa_share]),
                 label=self._nhan_nguon.get(khoa_share, NHAN_NGUON_MAC_DINH[khoa_share]),
             )
@@ -481,17 +492,21 @@ class VeBieuDoGdp:
         ax.set_title(
             f"So sanh trung vi ty trong 4 nguon dien chinh theo nhom GDP "
             f"({pham_vi_nam[0]}-{pham_vi_nam[1]})",
-            fontsize=12.0, fontweight="bold",
+            fontsize=12.0,
+            fontweight="bold",
         )
         ax.set_xlabel("Nhom GDP binh quan dau nguoi (PPP 2021)")
         ax.set_ylabel("Trung vi ty trong san luong dien (%)")
         ax.grid(True, axis="y", linestyle="--", alpha=0.45)
         ax.legend(title="Nguon phat dien", loc="best")
         fig.text(
-            0.01, 0.01,
+            0.01,
+            0.01,
             "Ghi chu: Tong 4 nguon chinh khong mac dinh bang 100% do con dien hat nhan, "
             "sinh khoi va tai tao khac.",
-            fontsize=8.5, style="italic", color="#444444",
+            fontsize=8.5,
+            style="italic",
+            color="#444444",
         )
         fig.tight_layout(rect=(0.0, 0.04, 1.0, 1.0))
         return self._luu_hinh(fig, ten_tep)
@@ -1119,7 +1134,6 @@ class VeBieuDoNam:
         raise LoiDinhDangDuLieu("cau_hinh phai la QuanLyCauHinh, dict, str hoac Path.")
 
     @staticmethod
-    @staticmethod
     def _lay_dpi(cau_hinh: dict[str, Any]) -> int:
         """Doc do phan giai dpi (>= dpi_toi_thieu) tu bieu_do.dpi trong cau hinh."""
         bieu_do_cfg = cau_hinh.get("bieu_do", {})
@@ -1491,34 +1505,64 @@ class VeBieuDoNam:
             self.ve_so_sanh_quoc_gia(bang_tieu_bieu),
         ]
 
+    def ve_tu_bang_tong_hop(self, df: pd.DataFrame) -> list[Path]:
+        """Dieu phoi ve cac bieu do nam va nhom GDP (neu co) vao thu_muc_ra.
 
-def ve_bieu_do_nam(
-    bang_nam: pd.DataFrame,
-    bang_tieu_bieu: pd.DataFrame,
-    thu_muc_ra: str | Path | None = None,
-    cau_hinh: QuanLyCauHinh | dict[str, Any] | str | Path | None = None,
-) -> list[Path]:
-    """Ham vo mong ve tron bo bieu do xu huong theo nam.
+        Tham so:
+            df: Bang du lieu cap quoc gia-nam da tinh ty trong (va gdp_tier neu co).
 
-    Tham so:
-        bang_nam: Bang thong ke co cau theo nam.
-        bang_tieu_bieu: Bang cac quoc gia tieu bieu dau ky - cuoi ky.
-        thu_muc_ra: Thu muc luu tep PNG; neu None lay tu cau_hinh.yaml.
-        cau_hinh: QuanLyCauHinh, dict, duong dan YAML hoac None.
+        Tra ve:
+            Danh sach duong dan cac tep PNG da luu trong self._thu_muc_ra.
 
-    Tra ve:
-        Danh sach duong dan cac tep PNG da xuat.
+        Ngoai le:
+            LoiDuLieuRong: Khi bang du lieu rong hoac khong co dong hop le.
+            LoiThieuCot: Khi thieu cot bat buoc de phan tich va ve bieu do.
+            LoiDinhDangDuLieu: Khi du lieu hoac cau hinh sai dinh dang.
+        """
+        if not isinstance(df, pd.DataFrame):
+            raise LoiDinhDangDuLieu("Tham so 'df' phai la mot pandas DataFrame.")
+        if df.empty:
+            raise LoiDuLieuRong("Bang du lieu dau vao de ve bieu do bi rong.")
 
-    Ngoai le:
-        LoiDuLieuRong: Khi bang du lieu rong.
-        LoiThieuCot: Khi thieu cot bat buoc.
-        LoiDinhDangDuLieu: Khi gia tri dpi hoac cau hinh khong hop le.
-    """
-    bo_ve = VeBieuDoNam(thu_muc_ra=thu_muc_ra, cau_hinh=cau_hinh)
-    return bo_ve.ve_tat_ca(bang_nam=bang_nam, bang_tieu_bieu=bang_tieu_bieu)
+        pt_nam = PhanTichXuHuongNam(df_nam=df, cau_hinh=self._cau_hinh)
+        bang_nam = pt_nam.thong_ke_co_cau_theo_nam()
+        bang_tieu_bieu = (
+            pt_nam.chon_quoc_gia_tieu_bieu(pt_nam.so_sanh_quoc_gia())
+            if bang_nam["Year"].nunique() >= 2
+            else pd.DataFrame()
+        )
+
+        pt_gdp: PhanTichNhomGdp | None = None
+        if "gdp_tier" in df.columns and df["gdp_tier"].dropna().any():
+            pt_gdp = PhanTichNhomGdp(df_gdp=df, cau_hinh=self._cau_hinh)
+
+        ds_hinh: list[Path] = [
+            self.ve_xu_huong_4_nguon_chinh(bang_nam),
+            self.ve_tai_tao_va_hoa_thach(bang_nam),
+        ]
+        if not bang_tieu_bieu.empty:
+            ds_hinh.append(self.ve_so_sanh_quoc_gia(bang_tieu_bieu))
+
+        if pt_gdp is not None:
+            bang_trung_vi = pt_gdp.trung_vi_tai_tao_theo_nam()
+            bo_ve_gdp = VeBieuDoGdp(
+                thu_muc_ra=self._thu_muc_ra,
+                cau_hinh=self._cau_hinh,
+            )
+            ds_hinh.extend(
+                bo_ve_gdp.ve_tat_ca(
+                    bang_trung_vi=bang_trung_vi,
+                    bang_chenh_lech=pt_gdp.chenh_lech_q4_q1_theo_nam(),
+                    bang_co_cau=pt_gdp.so_sanh_co_cau_nguon_theo_nhom(theo_nam=False),
+                    pham_vi_nam=None,
+                )
+            )
+
+        return ds_hinh
+
 
 def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
-    """Ham cong khai ve va xuat cac bieu do PNG vao thu_muc_ra theo Muc 5.2.
+    """Ham cong khai ve va xuat cac bieu do PNG vao thu_muc_ra.
 
     Tham so:
         df: Bang du lieu cap quoc gia-nam da tinh ty trong (va gdp_tier neu co).
@@ -1530,40 +1574,9 @@ def ve_bieu_do(df: pd.DataFrame, thu_muc_ra: str | Path) -> list[Path]:
     Ngoai le:
         LoiDuLieuRong: Khi bang du lieu rong.
         LoiThieuCot: Khi thieu cot bat buoc de ve bieu do.
-        LoiDinhDangDuLieu: Khi tham so, du lieu hoac cau hinh sai dinh dang.
+        LoiDinhDangDuLieu: Khi du lieu hoac cau hinh sai dinh dang.
     """
-    if not isinstance(df, pd.DataFrame):
-        raise LoiDinhDangDuLieu("Tham so 'df' phai la mot pandas DataFrame.")
-    if df.empty:
-        raise LoiDuLieuRong("Bang du lieu dau vao de ve bieu do bi rong.")
     if thu_muc_ra is None or not str(thu_muc_ra).strip():
         raise LoiDinhDangDuLieu("Tham so 'thu_muc_ra' khong duoc rong hoac None.")
-
-    cau_hinh = tai_cau_hinh(DUONG_DAN_CAU_HINH_MAC_DINH)
-    dich = Path(thu_muc_ra)
-    ds_hinh: list[Path] = []
-
-    pt_nam = PhanTichXuHuongNam(df_nam=df, cau_hinh=cau_hinh)
-    bang_nam = pt_nam.thong_ke_co_cau_theo_nam()
-    bo_ve_nam = VeBieuDoNam(thu_muc_ra=dich, cau_hinh=cau_hinh)
-    ds_hinh.append(bo_ve_nam.ve_xu_huong_4_nguon_chinh(bang_nam))
-    ds_hinh.append(bo_ve_nam.ve_tai_tao_va_hoa_thach(bang_nam))
-
-    if bang_nam["Year"].nunique() >= 2:
-        bang_tieu_bieu = pt_nam.chon_quoc_gia_tieu_bieu(pt_nam.so_sanh_quoc_gia())
-        if not bang_tieu_bieu.empty:
-            ds_hinh.append(bo_ve_nam.ve_so_sanh_quoc_gia(bang_tieu_bieu))
-
-    if "gdp_tier" in df.columns and df["gdp_tier"].dropna().any():
-        pt_gdp = PhanTichNhomGdp(df_gdp=df, cau_hinh=cau_hinh)
-        ds_hinh.extend(
-            ve_bieu_do_gdp(
-                bang_trung_vi=pt_gdp.trung_vi_tai_tao_theo_nam(),
-                bang_chenh_lech=pt_gdp.chenh_lech_q4_q1_theo_nam(),
-                bang_co_cau=pt_gdp.so_sanh_co_cau_nguon_theo_nhom(theo_nam=False),
-                thu_muc_ra=dich,
-                cau_hinh=cau_hinh,
-            )
-        )
-
-    return ds_hinh
+    bo_ve = VeBieuDoNam(thu_muc_ra=thu_muc_ra)
+    return bo_ve.ve_tu_bang_tong_hop(df)

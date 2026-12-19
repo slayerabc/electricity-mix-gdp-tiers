@@ -6,53 +6,30 @@ Giai doan 2000-2025, ty trong dien tai tao trung vi chenh lech bao nhieu diem ph
 
 ## Nguon du lieu
 
-Du an su dung ba bang du lieu doc lap:
+Du an su dung ba bang du lieu doc lap (du lieu dien khu vuc chau Au va GDP PPP toan cau):
 
-1. **San luong dien theo thang:** Ember Electricity Data Explorer (<https://ember-energy.org/data/electricity-data-explorer/>). Dat tep CSV tai ve tai `data/raw/release_generation_monthly_lower.csv`.
-2. **San luong dien theo nam:** Ember Electricity Data Explorer (<https://ember-energy.org/data/electricity-data-explorer/>). Dat tep CSV tai ve tai `data/raw/release_generation_yearly_lower.csv`.
-3. **GDP binh quan dau nguoi PPP (gia co dinh 2021):** World Bank, chi tieu `NY.GDP.PCAP.PP.KD` (<https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.KD>), API: <https://api.worldbank.org/v2/country/all/indicator/NY.GDP.PCAP.PP.KD?format=json&per_page=20000>. Dat tep CSV tai `data/raw/API_NY.GDP.PCAP.PP.KD_DS2_en_csv_v2_66103.csv`.
+1. **San luong dien theo thang:** Ember Monthly Electricity Data (<https://ember-energy.org/data/monthly-electricity-data/>). Dat tep CSV tai `data/raw/release_generation_monthly_lower.csv`.
+2. **San luong dien theo nam:** Ember Yearly Electricity Data (<https://ember-energy.org/data/yearly-electricity-data/>). Dat tep CSV tai `data/raw/release_generation_yearly_lower.csv`.
+3. **GDP binh quan dau nguoi PPP (gia co dinh 2021):** World Bank, chi tieu `NY.GDP.PCAP.PP.KD` (<https://data.worldbank.org/indicator/NY.GDP.PCAP.PP.KD>), REST API: <https://api.worldbank.org/v2/country/all/indicator/NY.GDP.PCAP.PP.KD?format=json&per_page=1000&source=2>. Bo dem JSON offline luu tai `data/external/world_bank_gdp_ppp.json`.
 
-GIAY PHEP: https://files.ember-energy.org/public-downloads/ember_electricity_data_methodology.pdf
-
+Giay phep du lieu: Creative Commons Attribution 4.0 International (CC BY 4.0) cho ca Ember va World Bank Open Data.
 
 ## Cach chay
 
-### Setup
+Cac lenh duoi day chay tren Windows (PowerShell hoac Git Bash) tu thu muc goc kho ma:
 
-1. Clone the repository
-```bash
-git clone https://github.com/slayerabc/electricity-mix-gdp-tiers.git
-cd electricity-mix-gdp-tiers
-```
-
-2. Create and activate a virtual environment
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # Windows (PowerShell/CMD)
-# source .venv/bin/activate     # Linux / macOS
-```
-
-3. Install the remaining dependencies
-```bash
+.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+pytest -q
+python chay.py --giai-doan tat-ca --cau-hinh cau_hinh.yaml
 ```
 
-4. Download datasets
-- Access [Google Drive](https://drive.google.com/drive/folders/11MvazVUnTnHJgVHvyfZ4BxuC6RO64E5g?hl=vi) and download all 3 files
-- Put 2 file .csv at `data/raw/`
-- Put 1 file .json at `data/external/`
-
-### Run project
-```bash
-python -m chay --giai-doan tat-ca --cau-hinh cau_hinh.yaml
-```
-
-### Run the tests
-```bash
-python -m pytest tests/ -v
-```
+De chay tung giai doan rieng le, thay `--giai-doan` bang `nap`, `lam-sach`, `phan-tich`, hoac `bieu-do`. Khi thieu `data/external/world_bank_gdp_ppp.json`, giai doan `nap` se tu dong tai va luu bo dem tu World Bank API (can ket noi mang trong lan dau).
 
 ## Cau truc thu muc
+
 ```text
 co_cau_dien_gdp/
 |-- README.md
@@ -80,7 +57,13 @@ co_cau_dien_gdp/
 |   |-- test_lam_sach.py
 |   |-- test_phan_tich.py
 |   `-- test_bieu_do.py
-|-- notebooks/1.0-khao-sat-ban-dau.ipynb
+|-- notebooks/
+|   |-- 1.0-khao-sat-ban-dau.ipynb
+|   |-- lam-sach.ipynb
+|   |-- 3.1-phan-tich-mua.ipynb
+|   |-- 3.2-phan-tich-nam.ipynb
+|   |-- 3.3-phan-tich-gdp.ipynb
+|   `-- kiem-tra.ipynb
 |-- ket_qua/
 |   |-- hinh/
 |   |-- bang/
@@ -95,25 +78,44 @@ co_cau_dien_gdp/
 ## Danh sach lop
 
 | Ten lop | Tep chua lop | Trach nhiem |
-
+|---|---|---|
+| `CauHinhError` | `src/co_cau_dien_gdp/cau_hinh.py` | Ngoai le khi tep cau hinh YAML khong ton tai hoac sai cau truc. |
+| `QuanLyCauHinh` | `src/co_cau_dien_gdp/cau_hinh.py` | Doc, kiem tra tinh hop le va cung cap tham so tu `cau_hinh.yaml`. |
+| `LoiDuLieu` (va 5 lop con) | `src/co_cau_dien_gdp/lop_co_so.py` | He thong ngoai le chuan ke thua `Exception` cho moi loi du lieu va API. |
+| `BoNapDuLieu` | `src/co_cau_dien_gdp/lop_co_so.py` | Lop truu tuong dinh nghia giao dien chung cho cac bo nap du lieu. |
+| `BoLamSachCoSo` | `src/co_cau_dien_gdp/lop_co_so.py` | Lop truu tuong quan ly cau hinh, thong ke va luu tep cho bo lam sach. |
+| `BangDuLieu` | `src/co_cau_dien_gdp/lop_co_so.py` | Lop boc `DataFrame` cung cap cac thuoc tinh kiem tra kich thuoc co ban. |
+| `BoNapEmberCsv` | `src/co_cau_dien_gdp/nap.py` | Nap va kiem tra dinh dang, cot bat buoc tu tep CSV Ember Monthly/Yearly. |
+| `BoNapWorldBankApi` | `src/co_cau_dien_gdp/nap.py` | Goi REST API World Bank co phan trang, thu lai va doc/ghi bo dem offline. |
+| `BoLamSachEmberNam` | `src/co_cau_dien_gdp/lam_sach.py` | Lam sach, chuan hoa nguon va doi chieu nhat quan du lieu Ember Yearly. |
+| `BoLamSachEmberThang` | `src/co_cau_dien_gdp/lam_sach.py` | Lam sach, gan mua va chuan hoa du lieu Ember Monthly (`2010-2025`). |
+| `BoLamSachWorldBank` | `src/co_cau_dien_gdp/lam_sach.py` | Lam sach chi so GDP PPP va phan tang quartile `Q1-Q4` rieng tung nam. |
+| `TongHopDienGdp` | `src/co_cau_dien_gdp/phan_tich.py` | Tong hop theo nam/mua, tinh ty trong noi dia, ghep GDP va doi chieu. |
+| `PhanTichNhomGdp` | `src/co_cau_dien_gdp/phan_tich.py` | Tinh trung vi ty trong tai tao va chenh lech giua cac nhom GDP `Q1-Q4`. |
+| `PhanTichXuHuongNam` | `src/co_cau_dien_gdp/phan_tich.py` | Phan tich xu huong co cau 4 nguon chinh va so sanh quoc gia (`2000-2025`). |
+| `PhanTichTheoMua` | `src/co_cau_dien_gdp/phan_tich.py` | Phan tich co cau va xu huong ty trong dien tai tao theo bon mua (`2010-2025`). |
+| `VeBieuDoGdp` | `src/co_cau_dien_gdp/bieu_do.py` | Xuat 3 bieu do PNG so sanh ty trong tai tao va co cau nguon theo GDP. |
+| `VeBieuDoNam` | `src/co_cau_dien_gdp/bieu_do.py` | Xuat 3 bieu do PNG xu huong theo nam va so sanh quoc gia tieu bieu. |
+| `BieuDoPhanTichMua` | `src/co_cau_dien_gdp/bieu_do.py` | Xuat 2 bieu do PNG so sanh co cau nguon va xu huong dien tai tao theo mua. |
 
 ## Quyet dinh lam sach du lieu
 
-| Khuyet tat | Cach xu ly du kien | Ly do |
+| Khuyet tat | Cach xu ly | Ly do |
 |---|---|---|
-| Gia tri thieu | Loai dong thieu khoa ghep/ngay/nguon; khong tu dien san luong hoac GDP khi chua co can cu | Tranh tao ra gia tri dien va GDP gia |
-| Ban ghi trung | Loai dong trung theo khoa `iso3-date-source` | Moi quoc gia-thang-nguon chi nen co mot quan sat |
-| Kieu du lieu sai | Chuyen `date`, `generation_twh`, `year`, GDP sang kieu phu hop; gia tri khong chuyen duoc thanh thieu va ghi nhan | Dam bao phep tinh dung |
-| Danh muc chua chuan hoa | Chuan hoa ten nguon dien ve hydro/wind/solar/coal/gas/oil/fossil | Tranh tach mot nguon thanh nhieu nhom ten |
-
-Cac khuyet tat va so luong thuc te phai duoc tinh tu tep dau vao, khong duoc xem cac quyet dinh tren la ket qua da xac nhan.
+| Gia tri thieu | Loai `2.882` dong `Region` (Ember Monthly) va `572` dong (Ember Yearly); loai dong thieu `countryiso3code`/`value` trong World Bank; giu `NaN` cho `8` dong Kosovo (`2000-2007`) khi ghép trái. | Tranh lam meo phan vi quartile va tranh dien gia tri GDP gia tao. |
+| Ban ghi trung | Loai dong trung theo khoa `(iso3, date/year, source)`; loai `44.840` dong nguon tong hop (Monthly) va `9.397` dong (Yearly), giu ngoai le `Hard coal`. | Tranh cong trung 2 lan giua nguon cha (`Fossil`, `Coal`, `Wind`) va nguon con. |
+| Kieu du lieu sai | Ep kieu so nguyen cho `year`/`month`, so thuc cho `generation_twh`/`value`, chuan hoa ngay `YYYY-MM-DD`; giu `net_imports` am va loai san luong phat am bat thuong. | Dam bao phep tinh tong, ty trong va ghep khoa chinh xac. |
+| Danh muc chua chuan hoa | Cat khoang trang, viet hoa ma `iso3` 3 ky tu ASCII, chuan hoa ten nguon ve 10 ten chuan theo `cau_hinh.yaml` (`39.241` dong Monthly, `10.462` dong Yearly). | Thong nhat ten nguon giua Ember Monthly va Yearly truoc khi tinh ty trong. |
 
 ## Ket qua chinh
 
-Cac con so se duoc sinh tu du lieu dau vao va ghi vao `ket_qua/tom_tat.json`. Chua co so lieu thuc te trong bo khung nay; khong dien gia tri uoc do.
+Cac so lieu tong hop day du duoc sinh tu dong khi chay `python chay.py --giai-doan tat-ca` va ghi vao `ket_qua/tom_tat.json` (giai doan `2000-2025` cho Ember Yearly & GDP; `2010-2025` cho Ember Monthly):
+
+- **Xu huong theo nam (toan khu vuc chau Au, 2000-2025):** Ty trong dien tai tao tang tu `18,42%` (nam 2000) len dinh `50,27%` (2024) va dat `49,86%` (2025, `+31,44` diem %); hoa thach giam tu `52,09%` xuong `31,20%` (`-20,89` diem %). Dien gio tang tu `0,63%` len `16,62%`, mat troi tang tu `0,00%` len `11,62%`, thuy dien dao dong `14,0%-17,7%`.
+- **Phan tang theo nhom GDP (`Q1-Q4`, 2000-2025):** Tap 37 quoc gia chau Au phan bo vao `Q2`, `Q3`, `Q4` (khong co quan sat o `Q1_thap`); chenh lech trung vi `Q4_cao - Q2_trung_binh_thap` dat dinh `+41,95` diem % nam 2024 va `+41,07` diem % nam 2025.
 
 ## Moi truong
 
-- Python: 3.13.5.
-- He dieu hanh: Windows 10/11 (chay qua Git Bash hoac PowerShell).
-- Thu vien phu thuoc: ghim phien ban chinh xac trong `requirements.txt` (sinh bang `python -m pip freeze > requirements.txt` trong `.venv`).
+- Python: `3.11.9`.
+- He dieu hanh: Windows 10/11 (PowerShell / Git Bash).
+- Thu vien phu thuoc: ghim phien ban chinh xac trong `requirements.txt`.
