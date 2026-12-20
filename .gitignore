@@ -16,10 +16,4 @@ data/interim/*
 data/processed/*
 !data/processed/.gitkeep
 
-ket_qua/*
-!ket_qua/hinh/
-ket_qua/hinh/*
-!ket_qua/hinh/.gitkeep
-!ket_qua/bang/
-ket_qua/bang/*
-!ket_qua/bang/.gitkeep
+ket_qua/
