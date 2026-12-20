@@ -19,8 +19,6 @@ Giay phep du lieu: Creative Commons Attribution 4.0 International (CC BY 4.0) ch
 Cac lenh duoi day chay tren Windows (PowerShell hoac Git Bash) tu thu muc goc kho ma:
 
 ```bash
-git clone https://github.com/slayerabc/electricity-mix-gdp-tiers.git
-cd electricity-mix-gdp-tiers
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
