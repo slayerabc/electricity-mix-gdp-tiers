@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-import yaml
 
 THU_MUC_GOC = Path(__file__).resolve().parents[1]
 THU_MUC_SRC = THU_MUC_GOC / "src"
@@ -21,11 +20,7 @@ from co_cau_dien_gdp.lam_sach import (
     BoLamSachEmberNam,
     BoLamSachEmberThang,
     BoLamSachWorldBank,
-    chay_lam_sach_ember_thang,
     lam_sach,
-    lam_sach_ember_nam,
-    lam_sach_ember_thang,
-    lam_sach_world_bank,
     thong_ke_lam_sach,
 )
 from co_cau_dien_gdp.lop_co_so import (
@@ -248,17 +243,17 @@ def test_ember_nam_ca_bien() -> None:
     df_toan_na = df_goc.head(5).copy()
     df_toan_na["Generation (TWh)"] = pd.NA
     with pytest.raises(LoiDinhDangDuLieu, match="Generation \\(TWh\\)"):
-        lam_sach_ember_nam(df_toan_na, cau_hinh=QuanLyCauHinh(TEP_CAU_HINH))
+        bo.lam_sach(df_toan_na)
 
     df_region = pd.DataFrame(
         [{"Area": "EU", "ISO 3 code": "EUR", "Year": 2024, "Area type": "Region", "Electricity source": "Solar", "Is aggregated source": False, "Generation (TWh)": 100.0}]
     )
     with pytest.raises(LoiDuLieuRong):
-        lam_sach_ember_nam(df_region, cau_hinh=QuanLyCauHinh(TEP_CAU_HINH))
+        bo.lam_sach(df_region)
 
 
 # -------------------------------------------------------------------
-# Phan 3: BoLamSachEmberThang va tich hop xuat interim
+# Phan 3: BoLamSachEmberThang
 # -------------------------------------------------------------------
 
 
@@ -270,7 +265,7 @@ def test_ember_thang_luong_chinh_va_nguon_tong_hop(
     ban_sao = bang_ember_thang_mau.copy(deep=True)
     bo = BoLamSachEmberThang(cau_hinh_mau)
     kq_1 = bo.lam_sach(bang_ember_thang_mau)
-    kq_2 = lam_sach_ember_thang(bang_ember_thang_mau, cau_hinh_mau)
+    kq_2 = bo.lam_sach(bang_ember_thang_mau)
     pd.testing.assert_frame_equal(bang_ember_thang_mau, ban_sao)
     pd.testing.assert_frame_equal(kq_1, kq_2)
     assert list(kq_1.columns) == cau_hinh_mau["cot"]["ember_thang_dau_ra"]
@@ -288,7 +283,7 @@ def test_ember_thang_luong_chinh_va_nguon_tong_hop(
     assert bo.kiem_tra_nhat_quan(bang_ember_thang_mau, kq_1, nguong_lech_twh=0.0)["khop"].all()
 
     ma_bam_truoc = hashlib.sha256(TEP_MONTHLY_MAU.read_bytes()).hexdigest()
-    kq_csv = lam_sach_ember_thang(pd.read_csv(TEP_MONTHLY_MAU), cau_hinh_mau)
+    kq_csv = bo.lam_sach(pd.read_csv(TEP_MONTHLY_MAU))
     assert ma_bam_truoc == hashlib.sha256(TEP_MONTHLY_MAU.read_bytes()).hexdigest()
     assert not kq_csv.empty and list(kq_csv.columns) == cau_hinh_mau["cot"]["ember_thang_dau_ra"]
 
@@ -337,55 +332,28 @@ def test_ember_thang_ca_bien(
     cau_hinh_mau: dict,
 ) -> None:
     """Ca bien Ember Thang: rong, thieu Date, Date/Generation toan NA, rong sau loc Region."""
+    bo = BoLamSachEmberThang(cau_hinh_mau)
     with pytest.raises(LoiDuLieuRong):
-        lam_sach_ember_thang(pd.DataFrame(), cau_hinh_mau)
+        bo.lam_sach(pd.DataFrame())
 
     with pytest.raises(LoiThieuCot, match="Date"):
-        lam_sach_ember_thang(bang_ember_thang_mau.drop(columns=["Date"]), cau_hinh_mau)
+        bo.lam_sach(bang_ember_thang_mau.drop(columns=["Date"]))
 
     df_date_na = bang_ember_thang_mau.copy()
     df_date_na["Date"] = pd.NA
     with pytest.raises(LoiDinhDangDuLieu, match="Date"):
-        lam_sach_ember_thang(df_date_na, cau_hinh_mau)
+        bo.lam_sach(df_date_na)
 
     df_gen_na = bang_ember_thang_mau.copy()
     df_gen_na["Generation (TWh)"] = pd.NA
     with pytest.raises(LoiDinhDangDuLieu, match="Generation"):
-        lam_sach_ember_thang(df_gen_na, cau_hinh_mau)
+        bo.lam_sach(df_gen_na)
 
     df_region = pd.DataFrame(
         [{"Area": "World", "ISO 3 code": "WLD", "Date": "2020-01-01", "Area type": "Region", "Electricity source": "Solar", "Is aggregated source": False, "Generation (TWh)": 10.0}]
     )
     with pytest.raises(LoiDuLieuRong):
-        lam_sach_ember_thang(df_region, cau_hinh_mau)
-
-
-def test_chay_lam_sach_ember_thang_luu_tep_interim(
-    tmp_path: Path,
-    cau_hinh_mau: dict,
-) -> None:
-    """Kiem tra chay_lam_sach_ember_thang doc tu raw va xuat CSV ra interim."""
-    thu_muc_raw = tmp_path / "raw"
-    thu_muc_interim = tmp_path / "interim"
-    thu_muc_raw.mkdir(parents=True, exist_ok=True)
-    (thu_muc_raw / "ember_monthly_test.csv").write_bytes(TEP_MONTHLY_MAU.read_bytes())
-
-    cau_hinh_tam = copy.deepcopy(cau_hinh_mau)
-    cau_hinh_tam["duong_dan"]["raw"] = str(thu_muc_raw)
-    cau_hinh_tam["duong_dan"]["interim"] = str(thu_muc_interim)
-    cau_hinh_tam["tep_du_lieu"]["san_luong_dien_theo_thang"] = "ember_monthly_test.csv"
-
-    tep_yaml = tmp_path / "cau_hinh_test.yaml"
-    tep_yaml.write_text(
-        yaml.safe_dump(cau_hinh_tam, allow_unicode=True, sort_keys=False),
-        encoding="utf-8",
-    )
-    tep_ket_qua = chay_lam_sach_ember_thang(tep_yaml)
-    assert tep_ket_qua == thu_muc_interim / cau_hinh_mau["tep_du_lieu"]["ember_thang_sach"]
-    assert tep_ket_qua.is_file()
-    df_doc_lai = pd.read_csv(tep_ket_qua)
-    assert not df_doc_lai.empty
-    assert list(df_doc_lai.columns) == cau_hinh_mau["cot"]["ember_thang_dau_ra"]
+        bo.lam_sach(df_region)
 
 
 # -------------------------------------------------------------------
@@ -484,28 +452,29 @@ def test_lam_sach_world_bank_xu_ly_khuyet_tat_va_thong_ke_tinh_tay() -> None:
 def test_world_bank_ca_bien() -> None:
     """Ca bien World Bank: rong, thieu value, value/date toan thieu/sai va het dong sau loc."""
     cfg = QuanLyCauHinh(TEP_CAU_HINH)
+    bo = BoLamSachWorldBank(cfg)
     df_rong = pd.DataFrame(
         columns=["countryiso3code", "country_name", "indicator_id", "date", "value"]
     )
     with pytest.raises(LoiDuLieuRong):
-        lam_sach_world_bank(df_rong, cau_hinh=cfg)
+        bo.lam_sach(df_rong)
 
     df_goc = pd.read_csv(TEP_WB_MAU)
     with pytest.raises(LoiThieuCot, match="value"):
-        lam_sach_world_bank(df_goc.drop(columns=["value"]), cau_hinh=cfg)
+        bo.lam_sach(df_goc.drop(columns=["value"]))
 
     df_na_val = df_goc.copy()
     df_na_val["value"] = pd.NA
     with pytest.raises(LoiDinhDangDuLieu, match="value"):
-        lam_sach_world_bank(df_na_val, cau_hinh=cfg)
+        bo.lam_sach(df_na_val)
 
     df_sai_date = df_goc.copy()
     df_sai_date["date"] = "khong_phai_nam"
     with pytest.raises(LoiDinhDangDuLieu, match="date"):
-        lam_sach_world_bank(df_sai_date, cau_hinh=cfg)
+        bo.lam_sach(df_sai_date)
 
     df_ngoai_nam = pd.DataFrame(
         [{"countryiso3code": "VNM", "country_name": "Viet Nam", "indicator_id": "NY.GDP.PCAP.PP.KD", "date": 1995, "value": 4500.0}]
     )
     with pytest.raises(LoiDuLieuRong):
-        lam_sach_world_bank(df_ngoai_nam, cau_hinh=cfg)
+        bo.lam_sach(df_ngoai_nam)
